@@ -6,7 +6,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import {
   initializeAppCheck,
-  ReCaptchaEnterpriseProvider
+  ReCaptchaEnterpriseProvider,
+  getToken
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
 import {
   getAuth,
@@ -41,17 +42,27 @@ import {
   InferenceSource
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
 
-// --- 1. FIREBASE INITIALIZATION & SECURITY (APP CHECK) ---
-const firebaseConfig = {
-  apiKey: "AIzaSyDy-3pqfPaBIpDTqxBXwM8j2icDyeJgPmA",
-  authDomain: "fieldpulse-093d.firebaseapp.com",
-  projectId: "fieldpulse-093d",
-  storageBucket: "fieldpulse-093d.firebasestorage.app",
-  messagingSenderId: "229889303017",
-  appId: "1:229889303017:web:fieldpulse-web-client"
-};
+// Configuration read from committed, public firebase-config.js (no hard-coded credentials/placeholders in source)
+import { firebaseConfig, recaptchaSiteKey } from './firebase-config.js';
 
+// --- 1. FIREBASE INITIALIZATION & SECURITY (APP CHECK) ---
 const firebaseApp = initializeApp(firebaseConfig);
+
+// Helper to display clear on-screen error if App Check fails
+function showAppCheckError(msg) {
+  console.error('[FieldPulse App Check Error]:', msg);
+  const banner = document.getElementById('appCheckErrorBanner');
+  const msgEl = document.getElementById('appCheckErrorMessage');
+  const chip = document.getElementById('appCheckStatusChip');
+  if (banner && msgEl) {
+    msgEl.textContent = msg;
+    banner.style.display = 'flex';
+  }
+  if (chip) {
+    chip.className = 'status-chip red';
+    chip.textContent = 'ATTESTATION FAILED';
+  }
+}
 
 // Firebase App Check with reCAPTCHA Enterprise & Localhost Debug Token
 if (typeof window !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -65,11 +76,25 @@ Firebase Console -> App Check -> Apps -> Manage debug tokens.`, 'color: #0284c7;
 let appCheckInstance = null;
 try {
   appCheckInstance = initializeAppCheck(firebaseApp, {
-    provider: new ReCaptchaEnterpriseProvider('6Ld_fieldpulse_enterprise_recaptcha_key'),
+    provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
     isTokenAutoRefreshEnabled: true
   });
+
+  // Verify App Check token acquisition immediately; show clear on-screen error if attestation fails
+  getToken(appCheckInstance, false)
+    .then(() => {
+      console.info('[FieldPulse App Check] Token verified successfully.');
+      const chip = document.getElementById('appCheckStatusChip');
+      if (chip) {
+        chip.className = 'status-chip green';
+        chip.textContent = 'PROTECTED';
+      }
+    })
+    .catch(err => {
+      showAppCheckError(`Token verification failed: ${err.message || err}. Add localhost debug token or register site key in Firebase Console.`);
+    });
 } catch (e) {
-  console.debug('[App Check initialization note]:', e.message);
+  showAppCheckError(`App Check initialization failed: ${e.message || e}`);
 }
 
 // Firebase Auth & Firestore with offline persistentLocalCache
@@ -83,7 +108,8 @@ const db = initializeFirestore(firebaseApp, {
 // Firebase AI Logic
 const ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
 
-// Hybrid Generative Models: Intake (PREFER_ON_DEVICE), Synthesis (PREFER_IN_CLOUD)
+// Three Firebase AI Logic models:
+// 1. Hybrid Intake (PREFER_ON_DEVICE)
 const intakeHybridModel = getGenerativeModel(ai, {
   mode: InferenceMode.PREFER_ON_DEVICE,
   inCloudParams: {
@@ -92,8 +118,18 @@ const intakeHybridModel = getGenerativeModel(ai, {
   onDeviceParams: {}
 });
 
+// 2. Hybrid Deep Synthesis (PREFER_IN_CLOUD)
 const synthesisHybridModel = getGenerativeModel(ai, {
   mode: InferenceMode.PREFER_IN_CLOUD,
+  inCloudParams: {
+    model: "gemini-2.5-flash"
+  },
+  onDeviceParams: {}
+});
+
+// 3. Dedicated On-Device Model (ONLY_ON_DEVICE) for zero-knowledge PII redaction and offline intake
+const onDeviceOnlyModel = getGenerativeModel(ai, {
+  mode: InferenceMode.ONLY_ON_DEVICE,
   inCloudParams: {
     model: "gemini-2.5-flash"
   },
@@ -281,24 +317,27 @@ const state = {
   isListening: false
 };
 
-// --- 4. CHROME ON-DEVICE GEMINI NANO DETECTION ---
-async function detectChromeGeminiNano() {
+// --- 4. ON-DEVICE GEMINI NANO AVAILABILITY PROBE (FIREBASE AI LOGIC) ---
+let isOnDeviceAiAvailable = false;
+
+async function detectOnDeviceAvailability() {
   try {
-    if (typeof window !== 'undefined' && window.ai?.languageModel) {
-      if (typeof window.ai.languageModel.availability === 'function') {
-        const avail = await window.ai.languageModel.availability();
-        state.isNanoHardwareAvailable = (avail === 'available' || avail === 'readily');
-        return state.isNanoHardwareAvailable;
-      }
-      if (typeof window.ai.languageModel.capabilities === 'function') {
-        const caps = await window.ai.languageModel.capabilities();
-        state.isNanoHardwareAvailable = (caps.available === 'readily' || caps.available === 'after-download');
-        return state.isNanoHardwareAvailable;
-      }
+    // Attempt a tiny ONLY_ON_DEVICE call with a 2500ms timeout
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('On-device AI probe timeout')), 2500)
+    );
+    const probePromise = onDeviceOnlyModel.generateContent('ping');
+    const result = await Promise.race([probePromise, timeoutPromise]);
+    if (result) {
+      isOnDeviceAiAvailable = true;
+      state.isNanoHardwareAvailable = true;
+      console.info('[FieldPulse] Firebase AI Logic on-device (Gemini Nano) verified available.');
+      return true;
     }
   } catch (e) {
-    console.debug('[Nano Detection Note]:', e);
+    console.info('[FieldPulse] Firebase AI Logic on-device unavailable:', e.message);
   }
+  isOnDeviceAiAvailable = false;
   state.isNanoHardwareAvailable = false;
   return false;
 }
@@ -321,7 +360,7 @@ function updateEngineAuditUI() {
   }
 
   if (specNanoStatus) {
-    specNanoStatus.textContent = state.isNanoHardwareAvailable ? 'Active (Built-In)' : 'Not Enabled (Flags Needed)';
+    specNanoStatus.textContent = state.isNanoHardwareAvailable ? 'Active (Built-In Nano)' : 'Not Enabled (Chrome Flags Needed)';
   }
 
   if (benchNanoLatency) {
@@ -346,7 +385,7 @@ function updateEngineAuditUI() {
   }
 }
 
-// --- 5. EDGE PII REDACTION (CHROME NANO + REGEX FALLBACK) ---
+// --- 5. EDGE PII REDACTION (FIREBASE AI ONLY_ON_DEVICE + REGEX FALLBACK) ---
 function redactPiiRegex(text) {
   if (!text || typeof text !== 'string') return '';
   let s = text;
@@ -354,48 +393,80 @@ function redactPiiRegex(text) {
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]');
   // SSNs (XXX-XX-XXXX)
   s = s.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED_ID]');
-  // Phone numbers
+  // Phone numbers (international or local >= 7 digits with separators)
   s = s.replace(/(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, '[REDACTED_PHONE]');
   s = s.replace(/\b\d{3}[-.\s]\d{4}\b/g, '[REDACTED_PHONE]');
-  // Labeled IDs or badges
-  s = s.replace(/\b(?:id|ssn|passport|license|badge|dob|phone|tel|contact)\s*[:#]?\s*[A-Za-z0-9-]{4,}\b/gi, '[REDACTED_ID]');
-  // Labeled names (e.g. "name: John Doe", "patient is Alice")
-  s = s.replace(/\b(?:patient\s+name|name|pt)\s*[:=]\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}/gi, 'Patient [REDACTED_NAME]');
+  // Explicit labeled IDs or badges (requires separator : or # AND at least one digit in the value,
+  // so "identified" and "contact with debris" survive without false positives)
+  s = s.replace(/\b(?:id|ssn|passport|license|badge|dob|phone|tel|contact)\s*[:#]\s*(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]{3,}\b/gi, '[REDACTED_ID]');
+  // Explicit labeled names (case-sensitive to avoid matching lowercase clinical terms; bare 'pt' dropped)
+  s = s.replace(/\b(?:patient\s+name|Patient\s+Name|Patient\s+name|name|Name)\s*[:=]\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}\b/g, 'Patient [REDACTED_NAME]');
   // Titled names (Mr. / Dr. / Mrs.)
   s = s.replace(/\b(?:Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.?)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b/g, '[REDACTED_NAME]');
   return s;
 }
 
+function extractNumbers(text) {
+  if (!text) return [];
+  const matches = text.match(/\b\d+\b/g);
+  return matches || [];
+}
+
+function isValidNanoRedaction(rawText, nanoOutput) {
+  if (!nanoOutput || typeof nanoOutput !== 'string') return false;
+  const trimmed = nanoOutput.trim();
+  if (!trimmed) return false;
+  if (trimmed.length > (rawText.length * 1.5)) return false;
+  // Non-PII numbers from input must not be altered/mutated
+  const expectedNumbers = extractNumbers(redactPiiRegex(rawText));
+  const actualNumbers = extractNumbers(trimmed);
+  if (expectedNumbers.length !== actualNumbers.length) return false;
+  for (let i = 0; i < expectedNumbers.length; i++) {
+    if (expectedNumbers[i] !== actualNumbers[i]) return false;
+  }
+  return true;
+}
+
 async function redactPiiOnDevice(text) {
   if (!text || typeof text !== 'string') {
-    return { sanitizedText: '', wasModified: false, engineLabel: 'None' };
+    return { sanitizedText: '', wasModified: false, engineLabel: 'Regex PII Redactor' };
+  }
+  const cleanInput = text.trim();
+  if (!cleanInput) {
+    return { sanitizedText: '', wasModified: false, engineLabel: 'Regex PII Redactor' };
   }
 
-  // 1. Try on-device Chrome Gemini Nano first if available
-  if (state.isNanoHardwareAvailable && window.ai?.languageModel) {
+  // 1. Try on-device Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE model first
+  if (isOnDeviceAiAvailable) {
     try {
-      const session = await window.ai.languageModel.create();
-      const prompt = `You are an on-device emergency privacy firewall. Strip all civilian identifiers: full names, personal phone numbers, and SSN/national IDs from this triage text. Replace names with [REDACTED_NAME], phone numbers with [REDACTED_PHONE], IDs with [REDACTED_ID]. Keep clinical symptoms, vitals, age, gender, and wounds intact. Output ONLY the redacted text without explanation:\n"${text}"`;
-      const nanoOut = (await session.prompt(prompt)).trim();
-      session.destroy?.();
-      if (nanoOut && nanoOut.length > 5) {
+      const prompt = `Remove any personally identifiable information (person names, phone numbers, email addresses, SSNs, badge/ID numbers, street addresses) from this medical triage note by replacing them with [REDACTED]. Keep all clinical symptoms, vitals, age, sex, and injury details unchanged. Return ONLY the sanitized text.\n\nText: "${cleanInput}"`;
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Nano redaction timeout')), 3000)
+      );
+      const callPromise = onDeviceOnlyModel.generateContent(prompt);
+      const result = await Promise.race([callPromise, timeoutPromise]);
+      const nanoOut = (result.response?.text?.() || result.text || '').trim();
+
+      if (isValidNanoRedaction(cleanInput, nanoOut)) {
         const defenseInDepth = redactPiiRegex(nanoOut);
         return {
           sanitizedText: defenseInDepth,
-          wasModified: defenseInDepth !== text,
+          wasModified: defenseInDepth !== cleanInput,
           engineLabel: 'Gemini Nano (On-Device)'
         };
+      } else {
+        console.warn('[PII Redaction] Nano redaction output rejected (empty, >1.5x length, or mutated numbers); falling back to regex.');
       }
     } catch (err) {
-      console.debug('[PII Nano Note, using regex fallback]:', err.message);
+      console.debug('[PII Redaction] On-device Nano unavailable or timed out:', err.message);
     }
   }
 
   // 2. Deterministic regex fallback
-  const regexOut = redactPiiRegex(text);
+  const regexOut = redactPiiRegex(cleanInput);
   return {
     sanitizedText: regexOut,
-    wasModified: regexOut !== text,
+    wasModified: regexOut !== cleanInput,
     engineLabel: 'Regex PII Redactor (Nano unavailable)'
   };
 }
@@ -553,60 +624,102 @@ async function processVoiceIntakeHybrid(dictationText) {
 
   // Step 1: Clean & Redact PII on-device first
   const piiResult = await redactPiiOnDevice(dictationText);
-  const cleanInput = piiResult.sanitizedText;
+  const cleanInput = piiResult.sanitizedText.trim() || 'Adult patient, rapid intake recorded';
 
-  // Step 2: Try Firebase AI Logic Hybrid Model (PREFER_ON_DEVICE)
-  const extractionPrompt = `You are an emergency disaster triage assistant. Analyze this clinical dictation and extract medical triage parameters into pure JSON format.
-DICTATION: "${cleanInput}"
-
-Return ONLY a JSON object with this exact schema:
+  // Step 2: Use Firebase AI Logic Model
+  // When offline, use onDeviceOnlyModel if available; otherwise rule fallback.
+  // When online, use intakeHybridModel (PREFER_ON_DEVICE).
+  const extractionPrompt = `Extract casualty triage fields from the responder note and return ONLY valid JSON with no markdown or commentary.
+Schema:
 {
   "age": "Adult ~35",
   "sex": "Female" or "Male" or "Unknown",
   "ambulatory": false,
-  "breathing": true,
-  "airwayOpenedBreathing": true,
-  "respiratoryRate": 24,
-  "radialPulse": true,
-  "followsCommands": true,
-  "chiefComplaint": "Short description of trauma",
+  "breathing": true, false, or null if unstated,
+  "airwayOpenedBreathing": true, false, or null if unstated,
+  "respiratoryRate": integer (0 if apneic, or null if unstated/unknown),
+  "radialPulse": true, false, or null if unstated,
+  "followsCommands": true, false, or null if unstated,
+  "chiefComplaint": "Short description of trauma without personal names/phones/IDs",
   "injuries": ["Injury 1", "Injury 2"],
   "locationSector": "Zone A or Sector 04 if mentioned"
-}`;
+}
+
+Responder note: "${cleanInput}"`;
 
   try {
     let responseText = null;
     let actualEngine = 'RULE_FALLBACK';
 
-    if (!isOffline || state.isNanoHardwareAvailable) {
+    if (isOffline) {
+      if (isOnDeviceAiAvailable) {
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('On-device intake timeout')), 4000)
+        );
+        const result = await Promise.race([
+          onDeviceOnlyModel.generateContent(extractionPrompt),
+          timeoutPromise
+        ]);
+        const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
+        state.lastOnDeviceLatencyMs = latencyMs;
+        const source = result.response?.inferenceSource || result.inferenceSource;
+        actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+          ? 'ON_DEVICE_NANO'
+          : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+            ? 'CLOUD_GEMINI'
+            : 'UNKNOWN';
+        responseText = result.response?.text?.() || result.text;
+      }
+    } else {
       const result = await intakeHybridModel.generateContent(extractionPrompt);
-      const latencyMs = Math.round(performance.now() - startNs);
-      state.lastOnDeviceLatencyMs = latencyMs;
-
-      // Detect engine source from Firebase AI Logic response
+      const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
       const source = result.response?.inferenceSource || result.inferenceSource;
       actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
         ? 'ON_DEVICE_NANO'
-        : 'CLOUD_GEMINI';
-
+        : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+          ? 'CLOUD_GEMINI'
+          : 'UNKNOWN';
+      if (actualEngine === 'ON_DEVICE_NANO') {
+        state.lastOnDeviceLatencyMs = latencyMs;
+      } else {
+        state.lastCloudLatencyMs = latencyMs;
+      }
       responseText = result.response?.text?.() || result.text;
     }
 
     if (responseText) {
-      // Parse JSON from response
-      const jsonClean = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+      const jsonClean = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
       const sIdx = jsonClean.indexOf('{');
       const eIdx = jsonClean.lastIndexOf('}');
       if (sIdx >= 0 && eIdx > sIdx) {
         const parsed = JSON.parse(jsonClean.substring(sIdx, eIdx + 1));
-        const totalLatency = Math.round(performance.now() - startNs);
+        const totalLatency = Math.max(1, Math.round(performance.now() - startNs));
 
-        const safeRr = Math.max(0, Math.min(120, parseInt(parsed.respiratoryRate, 10) || 18));
+        // Check for missing vital signs (under-triage safety)
+        const hasMissingVitals = (
+          parsed.breathing === null || parsed.breathing === undefined ||
+          (parsed.breathing === false && (parsed.airwayOpenedBreathing === null || parsed.airwayOpenedBreathing === undefined)) ||
+          (parsed.breathing === true && (parsed.respiratoryRate === null || parsed.respiratoryRate === undefined || isNaN(parseInt(parsed.respiratoryRate, 10)))) ||
+          parsed.radialPulse === null || parsed.radialPulse === undefined ||
+          parsed.followsCommands === null || parsed.followsCommands === undefined
+        );
+
+        const missingList = [];
+        if (parsed.breathing === null || parsed.breathing === undefined) missingList.push('breathing');
+        if (parsed.breathing === false && (parsed.airwayOpenedBreathing === null || parsed.airwayOpenedBreathing === undefined)) missingList.push('airwayOpenedBreathing');
+        if (parsed.breathing === true && (parsed.respiratoryRate === null || parsed.respiratoryRate === undefined || isNaN(parseInt(parsed.respiratoryRate, 10)))) missingList.push('respiratoryRate');
+        if (parsed.radialPulse === null || parsed.radialPulse === undefined) missingList.push('radialPulse');
+        if (parsed.followsCommands === null || parsed.followsCommands === undefined) missingList.push('followsCommands');
+
+        const parsedRr = (parsed.respiratoryRate !== null && parsed.respiratoryRate !== undefined && !isNaN(parseInt(parsed.respiratoryRate, 10)))
+          ? Math.max(0, Math.min(120, parseInt(parsed.respiratoryRate, 10)))
+          : 18;
+
         const evaluation = TriageEngine.evaluateStartProtocol(
           !!parsed.ambulatory,
           parsed.breathing !== false,
           parsed.airwayOpenedBreathing !== false,
-          safeRr,
+          parsedRr,
           parsed.radialPulse !== false,
           parsed.followsCommands !== false,
           parsed.chiefComplaint || cleanInput
@@ -616,7 +729,15 @@ Return ONLY a JSON object with this exact schema:
         const now = new Date();
         const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
-        return {
+        const mentalStatus = (parsed.breathing === false && parsed.airwayOpenedBreathing === false)
+          ? 'Apneic / Unresponsive'
+          : (parsed.ambulatory
+              ? 'Alert & Walking'
+              : (parsed.followsCommands === false
+                  ? 'Altered / Disoriented'
+                  : (parsed.followsCommands === true ? 'Follows Commands' : 'Pending Confirmation')));
+
+        const casualty = {
           id: "cas-" + Math.random().toString(36).substring(2, 10),
           tagNumber: tagNumber,
           approximateAge: parsed.age || 'Adult',
@@ -626,23 +747,33 @@ Return ONLY a JSON object with this exact schema:
           mapY: Math.floor(140 + Math.random() * 320),
           category: evaluation.category,
           chiefComplaint: parsed.chiefComplaint || cleanInput,
-          respiratoryRate: safeRr,
+          respiratoryRate: parsedRr,
           pulsePresent: parsed.radialPulse !== false,
-          mentalStatus: parsed.followsCommands !== false ? 'Follows Commands' : 'Altered Sensorium',
+          mentalStatus: mentalStatus,
           ambulatory: !!parsed.ambulatory,
           nanoDirective: evaluation.directive,
           cloudSynthesis: null,
           filedByUid: state.responder.uid || 'guest_field_unit',
           filedByName: state.responder.name || 'Guest Responder',
           timestamp: timeStr,
-          actionsApplied: Array.isArray(parsed.injuries) ? parsed.injuries.slice(0, 2) : ['START Triage Complete'],
+          actionsApplied: Array.isArray(parsed.injuries) && parsed.injuries.length > 0
+            ? ['Hybrid AI Intake + START', ...parsed.injuries.slice(0, 2)]
+            : ['Hybrid AI Intake + START'],
           syncState: 'QUEUED_FOR_SYNC',
           intakeEngine: actualEngine,
           intakeLatencyMs: totalLatency,
           synthesisEngine: null,
           synthesisLatencyMs: null,
           piiRedacted: piiResult.wasModified,
-          piiRedactionEngine: piiResult.engineLabel
+          piiRedactionEngine: piiResult.engineLabel,
+          needsConfirmation: hasMissingVitals
+        };
+
+        return {
+          casualty,
+          extractedFields: parsed,
+          hasMissingVitals,
+          missingVitals: missingList
         };
       }
     }
@@ -653,10 +784,16 @@ Return ONLY a JSON object with this exact schema:
   // Fallback to rule engine labelled honestly
   const fallbackCas = TriageEngine.parseVoiceDictation(cleanInput);
   fallbackCas.intakeEngine = 'RULE_FALLBACK';
-  fallbackCas.intakeLatencyMs = Math.round(performance.now() - startNs);
+  fallbackCas.intakeLatencyMs = Math.max(1, Math.round(performance.now() - startNs));
   fallbackCas.piiRedacted = piiResult.wasModified;
   fallbackCas.piiRedactionEngine = piiResult.engineLabel;
-  return fallbackCas;
+  fallbackCas.needsConfirmation = false;
+  return {
+    casualty: fallbackCas,
+    extractedFields: null,
+    hasMissingVitals: false,
+    missingVitals: []
+  };
 }
 
 // --- 8. DEEP CLINICAL SYNTHESIS (CLOUD FIRST + ON-DEVICE FALLBACK) ---
@@ -664,12 +801,62 @@ async function generateDeepSynthesisHybrid(casualty) {
   const isOffline = state.airplaneMode || !state.isNetworkOnline;
   const startNs = performance.now();
 
-  // PII Redaction before cloud dispatch
-  const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
-  const safeComplaint = piiResult.sanitizedText;
+  // Redaction runs once: skip if already set on casualty
+  let safeComplaint = casualty.chiefComplaint;
+  let piiEngine = casualty.piiRedactionEngine;
+  if (!casualty.piiRedactionEngine) {
+    const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
+    safeComplaint = piiResult.sanitizedText;
+    piiEngine = piiResult.engineLabel;
+  }
 
-  // If severed grid simulation is active or offline and Nano is unavailable:
-  if (isOffline && !state.isNanoHardwareAvailable) {
+  const synthesisPrompt = `You are a trauma surgeon at an emergency disaster base hospital receiving field triage telemetry.
+Patient Profile (PII redacted):
+- Tag: ${casualty.tagNumber}
+- Demographics: ${casualty.approximateAge}, ${casualty.gender}
+- Sector: ${casualty.locationSector}
+- Triage Category: ${casualty.category}
+- Trauma Symptoms / Chief Complaint: ${safeComplaint}
+- Vitals: RR ${casualty.respiratoryRate}/min, Radial Pulse: ${casualty.pulsePresent ? 'Present' : 'ABSENT'}, Mental: ${casualty.mentalStatus}
+- Frontline Interventions: ${(casualty.actionsApplied || []).join(', ') || 'None recorded'}
+- First Aid Directive: ${casualty.nanoDirective}
+
+Provide a structured clinical trauma synthesis for field medics:
+1. Threat Assessment: Acute pathophysiologic dangers and hemorrhage grading.
+2. Resuscitation & Pharmacotherapy: Precise TXA dosage, fluid selection, airway priority.
+3. Evacuation Routing: Priority level (Air Evac vs Ground Ambulance) and receiving trauma center preparation.
+Format cleanly with numbered items 1., 2., 3. and bullet points.`;
+
+  // If severed grid simulation is active or offline:
+  if (isOffline) {
+    if (isOnDeviceAiAvailable) {
+      try {
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('On-device synthesis timeout')), 5000)
+        );
+        const result = await Promise.race([
+          onDeviceOnlyModel.generateContent(synthesisPrompt),
+          timeoutPromise
+        ]);
+        const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
+        state.lastOnDeviceLatencyMs = latencyMs;
+        const source = result.response?.inferenceSource || result.inferenceSource;
+        const actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+          ? 'ON_DEVICE_NANO'
+          : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+            ? 'CLOUD_GEMINI'
+            : 'UNKNOWN';
+        const text = result.response?.text?.() || result.text || 'Trauma directive complete.';
+        return {
+          text,
+          engine: actualEngine,
+          latencyMs
+        };
+      } catch (err) {
+        console.warn('[Offline on-device synthesis failed, local rule fallback]:', err.message);
+      }
+    }
+
     const offlineSynthesis = `1. Threat Assessment: Pathophysiology indicates ${casualty.category} trauma severity with respiratory rate ${casualty.respiratoryRate}/min and ${casualty.pulsePresent ? 'palpable' : 'absent'} radial perfusion.
 2. Resuscitation: Maintain cervical spine alignment, establish bilateral large-bore IVs, initiate TXA 1g IV if hemorrhage suspected.
 3. Evacuation: Ground transport staging for urgent trauma bay reception.
@@ -681,32 +868,17 @@ async function generateDeepSynthesisHybrid(casualty) {
     };
   }
 
-  const synthesisPrompt = `You are a trauma surgeon at an emergency disaster base hospital receiving field triage telemetry.
-Patient Profile:
-- Tag: ${casualty.tagNumber}
-- Demographics: ${casualty.approximateAge}, ${casualty.gender}
-- Sector: ${casualty.locationSector}
-- Triage Category: ${casualty.category}
-- Trauma Symptoms: ${safeComplaint}
-- Vitals: RR ${casualty.respiratoryRate}/min, Radial Pulse: ${casualty.pulsePresent ? 'Present' : 'ABSENT'}, Mental: ${casualty.mentalStatus}
-- Frontline Interventions: ${(casualty.actionsApplied || []).join(', ') || 'None recorded'}
-- First Aid Directive: ${casualty.nanoDirective}
-
-Provide a structured clinical trauma synthesis for field medics:
-1. Threat Assessment: Acute pathophysiologic dangers and hemorrhage grading.
-2. Resuscitation & Pharmacotherapy: Precise TXA dosage, fluid selection, airway priority.
-3. Evacuation Routing: Priority level (Air Evac vs Ground Ambulance) and receiving trauma center preparation.
-Format cleanly with numbered items 1., 2., 3. and bullet points.`;
-
   try {
     const result = await synthesisHybridModel.generateContent(synthesisPrompt);
-    const latencyMs = Math.round(performance.now() - startNs);
+    const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
     state.lastCloudLatencyMs = latencyMs;
 
     const source = result.response?.inferenceSource || result.inferenceSource;
     const actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
       ? 'ON_DEVICE_NANO'
-      : 'CLOUD_GEMINI';
+      : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+        ? 'CLOUD_GEMINI'
+        : 'UNKNOWN';
 
     const text = result.response?.text?.() || result.text || 'Trauma directive complete.';
     return {
@@ -716,7 +888,7 @@ Format cleanly with numbered items 1., 2., 3. and bullet points.`;
     };
   } catch (err) {
     console.warn('[Cloud synthesis failed, local fallback]:', err.message);
-    const latencyMs = Math.round(performance.now() - startNs);
+    const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
     return {
       text: `1. Threat Assessment: Protocol directive under severed communication for ${casualty.tagNumber}.\n2. Resuscitation: Manage airway, bilateral IV access, TXA protocol.\n3. Evacuation: Expedited triage bay routing.\n[Fallback Rule-based Protocol]`,
       engine: 'RULE_FALLBACK',
@@ -737,36 +909,40 @@ function casualtyToDoc(cas) {
     mapY: cas.mapY || 200,
     category: cas.category,
     chiefComplaint: cas.chiefComplaint,
-    respiratoryRate: cas.respiratoryRate,
-    pulsePresent: cas.pulsePresent,
-    mentalStatus: cas.mentalStatus,
-    ambulatory: cas.ambulatory,
-    nanoDirective: cas.nanoDirective,
+    respiratoryRate: typeof cas.respiratoryRate === 'number' ? cas.respiratoryRate : 18,
+    pulsePresent: cas.pulsePresent !== false,
+    mentalStatus: cas.mentalStatus || 'Alert',
+    ambulatory: !!cas.ambulatory,
+    nanoDirective: cas.nanoDirective || '',
     cloudSynthesis: cas.cloudSynthesis || null,
     filedByUid: cas.filedByUid || 'guest_field_unit',
     filedByName: cas.filedByName || 'Guest Responder',
     filedByPhone: cas.filedByPhone || null,
     timestamp: cas.timestamp || '',
-    actionsApplied: cas.actionsApplied || [],
+    actionsApplied: Array.isArray(cas.actionsApplied) ? cas.actionsApplied : [],
     intakeEngine: cas.intakeEngine || 'RULE_FALLBACK',
-    intakeLatencyMs: cas.intakeLatencyMs || 0,
+    intakeLatencyMs: typeof cas.intakeLatencyMs === 'number' ? cas.intakeLatencyMs : 0,
     synthesisEngine: cas.synthesisEngine || null,
-    synthesisLatencyMs: cas.synthesisLatencyMs || null,
+    synthesisLatencyMs: typeof cas.synthesisLatencyMs === 'number' ? cas.synthesisLatencyMs : null,
     piiRedacted: !!cas.piiRedacted,
     piiRedactionEngine: cas.piiRedactionEngine || null,
+    needsConfirmation: !!cas.needsConfirmation,
     updatedAt: Date.now()
   };
 }
 
 async function saveCasualtyToFirestore(casualty) {
-  // PII redaction before write
-  const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
-  const sanitized = {
-    ...casualty,
-    chiefComplaint: piiResult.sanitizedText,
-    piiRedacted: casualty.piiRedacted || piiResult.wasModified,
-    piiRedactionEngine: piiResult.engineLabel
-  };
+  // Redaction runs once: skip if already set on casualty
+  let sanitized = casualty;
+  if (!casualty.piiRedactionEngine) {
+    const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
+    sanitized = {
+      ...casualty,
+      chiefComplaint: piiResult.sanitizedText,
+      piiRedacted: casualty.piiRedacted || piiResult.wasModified,
+      piiRedactionEngine: piiResult.engineLabel
+    };
+  }
 
   const docRef = doc(db, "casualties", sanitized.id);
   const payload = casualtyToDoc(sanitized);
@@ -782,13 +958,11 @@ async function saveCasualtyToFirestore(casualty) {
   renderRoster();
   renderMapPins();
 
-  // Firestore offline cache handles writes gracefully
+  // Firestore persistentLocalCache handles offline queuing gracefully
   try {
     await setDoc(docRef, payload);
-    // Note: onSnapshot listener with includeMetadataChanges will verify server ack
   } catch (err) {
     console.warn('[Firestore] Queued in local persistence:', err.message);
-    // Important: Do NOT mark synced on error! Remains QUEUED_FOR_SYNC
   }
 }
 
@@ -804,6 +978,7 @@ function initFirestoreRealtimeListener() {
           cloudCasualties.push({
             ...d,
             id: docSnap.id,
+            needsConfirmation: !!d.needsConfirmation,
             syncState: hasPending ? 'QUEUED_FOR_SYNC' : 'SYNCED_TO_CLOUD'
           });
         });
@@ -837,20 +1012,43 @@ async function triggerBurstSync() {
 
   const batch = writeBatch(db);
   for (const cas of queued) {
-    const pii = await redactPiiOnDevice(cas.chiefComplaint);
+    let piiText = cas.chiefComplaint;
+    let piiMod = cas.piiRedacted;
+    let piiEng = cas.piiRedactionEngine;
+    if (!cas.piiRedactionEngine) {
+      const pii = await redactPiiOnDevice(cas.chiefComplaint);
+      piiText = pii.sanitizedText;
+      piiMod = pii.wasModified;
+      piiEng = pii.engineLabel;
+    }
     const sanitized = {
       ...cas,
-      chiefComplaint: pii.sanitizedText,
-      piiRedacted: cas.piiRedacted || pii.wasModified,
-      piiRedactionEngine: pii.engineLabel
+      chiefComplaint: piiText,
+      piiRedacted: piiMod,
+      piiRedactionEngine: piiEng
     };
     const docRef = doc(db, "casualties", sanitized.id);
     batch.set(docRef, casualtyToDoc(sanitized));
   }
 
+  const isOffline = state.airplaneMode || !state.isNetworkOnline;
+  if (isOffline) {
+    // Offline / Severed Grid: Do not await batch.commit() forever.
+    // Call batch.commit() without blocking, keep records QUEUED_FOR_SYNC,
+    // and let onSnapshot hasPendingWrites flip them to SYNCED_TO_CLOUD when connection returns.
+    batch.commit().catch(err => {
+      console.warn('[Offline Burst Sync batch queued in persistentLocalCache]:', err.message);
+    });
+    alert(`⚡ Offline mode: ${queued.length} records safely queued in persistent local cache. Cloud sync will automatically resume when uplink reconnects.`);
+    return queued.length;
+  }
+
   try {
-    await batch.commit();
-    // Only mark SYNCED_TO_CLOUD after server acknowledges commit
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Uplink timeout')), 8000)
+    );
+    await Promise.race([batch.commit(), timeoutPromise]);
+
     state.casualties = state.casualties.map(c => {
       if (c.syncState === 'QUEUED_FOR_SYNC') {
         return { ...c, syncState: 'SYNCED_TO_CLOUD' };
@@ -863,10 +1061,10 @@ async function triggerBurstSync() {
     updateHeaderSyncPill();
     return queued.length;
   } catch (err) {
-    console.error('[Burst Sync Failed]:', err);
-    // Keep as QUEUED_FOR_SYNC on failure!
-    alert('Satellite burst sync was unable to reach Firestore. Records remain queued safely in local cache.');
-    return 0;
+    console.warn('[Burst Sync Network Delay / Timeout]:', err.message);
+    // Keep as QUEUED_FOR_SYNC on network failure; persistentLocalCache holds writes
+    alert('Uplink delay: records remain safely queued in offline cache and will sync automatically upon reconnection.');
+    return queued.length;
   }
 }
 
@@ -1153,6 +1351,9 @@ function renderRoster() {
     } else if (c.intakeEngine === 'CLOUD_GEMINI') {
       engineBadgeClass = 'cloud';
       engineLabel = 'CLOUD GEMINI';
+    } else if (c.intakeEngine === 'UNKNOWN') {
+      engineBadgeClass = 'unknown';
+      engineLabel = 'UNKNOWN';
     }
     const latencyPart = (c.intakeLatencyMs && c.intakeLatencyMs > 0) ? ` • ${c.intakeLatencyMs}ms` : '';
     const engineBadgeHtml = `<span class="engine-badge-pill ${engineBadgeClass}">${engineLabel}${latencyPart}</span>`;
@@ -1161,11 +1362,15 @@ function renderRoster() {
       ? `<span class="pii-shield-pill">🛡️ PII REDACTED</span>`
       : '';
 
+    const needsConfirmHtml = c.needsConfirmation
+      ? `<span class="badge-needs-confirm-pill">⚠️ NEEDS CONFIRMATION</span>`
+      : '';
+
     const actionsBadges = (c.actionsApplied || []).map(act => `<span class="action-tag">${escapeHtml(act)}</span>`).join('');
 
     const directiveTitle = (c.intakeEngine === 'ON_DEVICE_NANO')
       ? 'Gemini Nano Protocol Directive'
-      : (c.intakeEngine === 'CLOUD_GEMINI' ? 'Cloud AI Protocol Directive' : 'Rule-Based Protocol Directive');
+      : (c.intakeEngine === 'CLOUD_GEMINI' ? 'Cloud AI Protocol Directive' : (c.intakeEngine === 'UNKNOWN' ? 'Unknown Engine Protocol Directive' : 'Rule-Based Protocol Directive'));
 
     html += `
       <div class="casualty-card category-${catClass}" data-id="${c.id}">
@@ -1188,9 +1393,10 @@ function renderRoster() {
 
         <div class="card-filed-by">Filed by: ${escapeHtml(c.filedByName || 'Guest Responder')}</div>
 
-        <div style="display: flex; gap: 6px; align-items: center; margin: 6px 0;">
+        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0;">
           ${engineBadgeHtml}
           ${piiBadgeHtml}
+          ${needsConfirmHtml}
         </div>
 
         <div class="card-complaint">
@@ -1549,6 +1755,56 @@ function setupEventListeners() {
     });
   }
 
+  // Temporary hold for casualty awaiting responder vital sign confirmation
+  let pendingCasualtyForConfirmation = null;
+
+  function openStartModalWithPrefill(intakeResult) {
+    const { casualty, extractedFields, missingVitals } = intakeResult;
+    pendingCasualtyForConfirmation = casualty;
+
+    // Prefill switches from AI extractions
+    if (els.checkAmbulatory) {
+      els.checkAmbulatory.checked = !!extractedFields?.ambulatory;
+      const nonAmb = document.getElementById('nonAmbulatorySteps');
+      if (nonAmb) nonAmb.style.display = els.checkAmbulatory.checked ? 'none' : 'block';
+    }
+    if (els.checkBreathing) {
+      els.checkBreathing.checked = extractedFields?.breathing !== false;
+    }
+    if (els.checkTachypnea) {
+      els.checkTachypnea.checked = (extractedFields?.respiratoryRate != null && extractedFields.respiratoryRate > 30);
+    }
+    if (els.checkPulse) {
+      els.checkPulse.checked = extractedFields?.radialPulse !== false;
+    }
+    if (els.checkMental) {
+      els.checkMental.checked = extractedFields?.followsCommands !== false;
+    }
+    if (els.startNotesInput) {
+      els.startNotesInput.value = casualty.chiefComplaint || '';
+    }
+
+    // Display under-triage safety warning banner
+    const banner = document.getElementById('startNeedsConfirmationBanner');
+    if (banner) banner.style.display = 'block';
+
+    // Highlight specific missing vital signs badges
+    const bBreathing = document.getElementById('badgeMissingBreathing');
+    const bRr = document.getElementById('badgeMissingRr');
+    const bPulse = document.getElementById('badgeMissingPulse');
+    const bMental = document.getElementById('badgeMissingMental');
+
+    if (bBreathing) bBreathing.style.display = (missingVitals.includes('breathing') || missingVitals.includes('airwayOpenedBreathing')) ? 'inline-block' : 'none';
+    if (bRr) bRr.style.display = missingVitals.includes('respiratoryRate') ? 'inline-block' : 'none';
+    if (bPulse) bPulse.style.display = missingVitals.includes('radialPulse') ? 'inline-block' : 'none';
+    if (bMental) bMental.style.display = missingVitals.includes('followsCommands') ? 'inline-block' : 'none';
+
+    updateStartCalcPreview();
+
+    if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
+    if (els.startFormModal) els.startFormModal.style.display = 'flex';
+  }
+
   // Process Voice Intake button
   if (els.processIntakeBtn) {
     els.processIntakeBtn.addEventListener('click', async () => {
@@ -1562,11 +1818,17 @@ function setupEventListeners() {
       if (els.processIntakeText) els.processIntakeText.textContent = 'Processing with Firebase AI Logic...';
 
       try {
-        const newCasualty = await processVoiceIntakeHybrid(text);
-        await saveCasualtyToFirestore(newCasualty);
-        if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
-        if (els.findingsTextarea) els.findingsTextarea.value = '';
-        openDetailSheet(newCasualty);
+        const result = await processVoiceIntakeHybrid(text);
+        if (result.hasMissingVitals) {
+          // Under-triage safety: Open START checklist prefilled and require confirmation before saving
+          openStartModalWithPrefill(result);
+          if (els.findingsTextarea) els.findingsTextarea.value = '';
+        } else {
+          await saveCasualtyToFirestore(result.casualty);
+          if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
+          if (els.findingsTextarea) els.findingsTextarea.value = '';
+          openDetailSheet(result.casualty);
+        }
       } catch (e) {
         alert('Intake processing error: ' + e.message);
       } finally {
@@ -1579,6 +1841,13 @@ function setupEventListeners() {
   // START Protocol Modal Trigger
   if (els.openStartChecklistBtn) {
     els.openStartChecklistBtn.addEventListener('click', () => {
+      pendingCasualtyForConfirmation = null;
+      const banner = document.getElementById('startNeedsConfirmationBanner');
+      if (banner) banner.style.display = 'none';
+      ['badgeMissingBreathing', 'badgeMissingRr', 'badgeMissingPulse', 'badgeMissingMental'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
       if (els.startFormModal) els.startFormModal.style.display = 'flex';
     });
   }
@@ -1637,40 +1906,66 @@ function setupEventListeners() {
       );
 
       const pii = await redactPiiOnDevice(notes);
-      const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
       const now = new Date();
       const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
-      const cas = {
-        id: "cas-" + Math.random().toString(36).substring(2, 10),
-        tagNumber: tagNumber,
-        approximateAge: "Adult ~35",
-        gender: "Unknown",
-        locationSector: "Zone A - Structural Rubble",
-        mapX: Math.floor(180 + Math.random() * 500),
-        mapY: Math.floor(140 + Math.random() * 320),
-        category: evalRes.category,
-        chiefComplaint: pii.sanitizedText,
-        respiratoryRate: tach ? 34 : 18,
-        pulsePresent: pulse,
-        mentalStatus: mental ? 'Follows Commands' : 'Altered',
-        ambulatory: amb,
-        nanoDirective: evalRes.directive,
-        cloudSynthesis: null,
-        filedByUid: state.responder.uid || 'guest_field_unit',
-        filedByName: state.responder.name || 'Guest Responder',
-        timestamp: timeStr,
-        actionsApplied: ['Verified START Algorithm'],
-        syncState: 'QUEUED_FOR_SYNC',
-        intakeEngine: 'RULE_FALLBACK',
-        intakeLatencyMs: 0,
-        synthesisEngine: null,
-        synthesisLatencyMs: null,
-        piiRedacted: pii.wasModified,
-        piiRedactionEngine: pii.engineLabel
-      };
+      let cas;
+      if (pendingCasualtyForConfirmation) {
+        cas = {
+          ...pendingCasualtyForConfirmation,
+          category: evalRes.category,
+          chiefComplaint: pii.sanitizedText,
+          respiratoryRate: tach ? 34 : 18,
+          pulsePresent: pulse,
+          mentalStatus: mental ? 'Follows Commands' : 'Altered',
+          ambulatory: amb,
+          nanoDirective: evalRes.directive,
+          needsConfirmation: false,
+          piiRedacted: pendingCasualtyForConfirmation.piiRedacted || pii.wasModified,
+          piiRedactionEngine: pendingCasualtyForConfirmation.piiRedactionEngine || pii.engineLabel,
+          actionsApplied: [...(pendingCasualtyForConfirmation.actionsApplied || []), 'Confirmed by Responder']
+        };
+        pendingCasualtyForConfirmation = null;
+      } else {
+        const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
+        cas = {
+          id: "cas-" + Math.random().toString(36).substring(2, 10),
+          tagNumber: tagNumber,
+          approximateAge: "Adult ~35",
+          gender: "Unknown",
+          locationSector: "Zone A - Structural Rubble",
+          mapX: Math.floor(180 + Math.random() * 500),
+          mapY: Math.floor(140 + Math.random() * 320),
+          category: evalRes.category,
+          chiefComplaint: pii.sanitizedText,
+          respiratoryRate: tach ? 34 : 18,
+          pulsePresent: pulse,
+          mentalStatus: mental ? 'Follows Commands' : 'Altered',
+          ambulatory: amb,
+          nanoDirective: evalRes.directive,
+          cloudSynthesis: null,
+          filedByUid: state.responder.uid || 'guest_field_unit',
+          filedByName: state.responder.name || 'Guest Responder',
+          timestamp: timeStr,
+          actionsApplied: ['Verified START Algorithm'],
+          syncState: 'QUEUED_FOR_SYNC',
+          intakeEngine: 'RULE_FALLBACK',
+          intakeLatencyMs: 0,
+          synthesisEngine: null,
+          synthesisLatencyMs: null,
+          piiRedacted: pii.wasModified,
+          piiRedactionEngine: pii.engineLabel,
+          needsConfirmation: false
+        };
+      }
 
       await saveCasualtyToFirestore(cas);
+      const banner = document.getElementById('startNeedsConfirmationBanner');
+      if (banner) banner.style.display = 'none';
+      ['badgeMissingBreathing', 'badgeMissingRr', 'badgeMissingPulse', 'badgeMissingMental'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
       if (els.startFormModal) els.startFormModal.style.display = 'none';
       openDetailSheet(cas);
     });
@@ -1843,6 +2138,15 @@ function setupEventListeners() {
     });
   }
 
+  // Close App Check Error Banner
+  const closeAppCheckBannerBtn = document.getElementById('closeAppCheckBannerBtn');
+  if (closeAppCheckBannerBtn) {
+    closeAppCheckBannerBtn.addEventListener('click', () => {
+      const banner = document.getElementById('appCheckErrorBanner');
+      if (banner) banner.style.display = 'none';
+    });
+  }
+
   // Online / Offline window events
   window.addEventListener('online', () => {
     state.isNetworkOnline = true;
@@ -1897,8 +2201,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     els.disclaimerModal.style.display = 'flex';
   }
 
-  // Detect Chrome on-device Gemini Nano
-  await detectChromeGeminiNano();
+  // Detect on-device Gemini Nano availability via Firebase AI Logic ONLY_ON_DEVICE model probe
+  await detectOnDeviceAvailability();
   updateEngineAuditUI();
 
   // Initialize Firebase Auth & Firestore Listeners

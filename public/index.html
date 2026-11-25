@@ -69,6 +69,16 @@
       <span class="disclaimer-text">Decision-support demo, not a medical device. FieldPulse triage directives must be confirmed by qualified medical personnel.</span>
     </div>
 
+    <!-- App Check Failure Error Banner -->
+    <div id="appCheckErrorBanner" class="appcheck-error-banner" style="display: none;">
+      <span class="appcheck-error-icon">⚠️</span>
+      <div class="appcheck-error-body">
+        <strong>Firebase App Check Verification Alert:</strong>
+        <span id="appCheckErrorMessage">Attestation token missing or invalid. Check Console & reCAPTCHA Enterprise key.</span>
+      </div>
+      <button class="appcheck-error-close" id="closeAppCheckBannerBtn">✕</button>
+    </div>
+
     <!-- Main Content Stage -->
     <main class="app-content">
 
@@ -510,6 +520,12 @@
         </div>
 
         <div class="modal-body">
+          <!-- Under-Triage Safety Confirmation Banner -->
+          <div id="startNeedsConfirmationBanner" class="confirmation-warning-banner" style="display: none;">
+            <div class="banner-title">⚠️ NEEDS CONFIRMATION (UNDER-TRIAGE SAFETY)</div>
+            <div class="banner-desc">AI extracted partial triage note. Unstated vital signs must be confirmed by the frontline responder before saving.</div>
+          </div>
+
           <div class="checklist-step">
             <div class="step-num">Step 1: Mobility</div>
             <div class="step-row">
@@ -525,14 +541,14 @@
             <div class="checklist-step">
               <div class="step-num">Step 2: Respiration</div>
               <div class="step-row">
-                <span class="step-label">Breathing spontaneously?</span>
+                <span class="step-label">Breathing spontaneously? <span id="badgeMissingBreathing" class="badge-needs-confirm" style="display: none;">Needs confirmation</span></span>
                 <label class="switch">
                   <input type="checkbox" id="checkBreathing" checked>
                   <span class="slider round"></span>
                 </label>
               </div>
               <div class="step-row mt-2" id="rrRow">
-                <span class="step-label">Respiratory rate > 30 / min? (Tachypnea)</span>
+                <span class="step-label">Respiratory rate > 30 / min? (Tachypnea) <span id="badgeMissingRr" class="badge-needs-confirm" style="display: none;">Needs confirmation</span></span>
                 <label class="switch">
                   <input type="checkbox" id="checkTachypnea">
                   <span class="slider round"></span>
@@ -543,7 +559,7 @@
             <div class="checklist-step">
               <div class="step-num">Step 3: Perfusion & Pulse</div>
               <div class="step-row">
-                <span class="step-label">Radial pulse palpable?</span>
+                <span class="step-label">Radial pulse palpable? <span id="badgeMissingPulse" class="badge-needs-confirm" style="display: none;">Needs confirmation</span></span>
                 <label class="switch">
                   <input type="checkbox" id="checkPulse" checked>
                   <span class="slider round"></span>
@@ -554,7 +570,7 @@
             <div class="checklist-step">
               <div class="step-num">Step 4: Mental Status</div>
               <div class="step-row">
-                <span class="step-label">Follows simple commands?</span>
+                <span class="step-label">Follows simple commands? <span id="badgeMissingMental" class="badge-needs-confirm" style="display: none;">Needs confirmation</span></span>
                 <label class="switch">
                   <input type="checkbox" id="checkMental" checked>
                   <span class="slider round"></span>
