@@ -1,0 +1,3 @@
+FieldPulse Multi-Platform server running at http://localhost:5000
+Serving static files from: /root/android-apps/fieldpulse/web/public
+All AI and Auth handled client-side via Firebase AI Logic and Firebase Auth SDKs.

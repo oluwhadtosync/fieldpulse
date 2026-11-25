@@ -641,7 +641,7 @@ body {
 }
 
 .card-filed-by {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--med-text-sub);
   margin-bottom: 6px;
 }
@@ -2034,4 +2034,111 @@ input:checked + .slider:before {
   .desk-only { display: flex; }
   .mob-only { display: none; }
   .app-content { padding-bottom: 24px; }
+}
+
+/* Medical Disclaimer Banner */
+.medical-disclaimer-banner {
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+  color: #92400E;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.disclaimer-badge {
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FCD34D;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.disclaimer-dialog-content {
+  font-size: 13px;
+  color: var(--med-navy);
+  line-height: 1.5;
+}
+
+.code-instructions-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.code-box-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--med-navy);
+  margin-bottom: 4px;
+}
+
+.code-box-desc {
+  font-size: 11px;
+  color: var(--med-text-sub);
+}
+
+.code-snippet {
+  display: block;
+  background: #0F172A;
+  color: #38BDF8;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-size: 11px;
+  margin: 6px 0;
+  word-break: break-all;
+}
+
+/* Engine & PII Badges on Casualty Cards */
+.engine-badge-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.engine-badge-pill.nano {
+  background: #E0F2FE;
+  border: 1px solid #7DD3FC;
+  color: #0369A1;
+}
+
+.engine-badge-pill.cloud {
+  background: #F3E8FF;
+  border: 1px solid #D8B4FE;
+  color: #6B21A8;
+}
+
+.engine-badge-pill.fallback {
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #475569;
+}
+
+.pii-shield-pill {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #065F46;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }

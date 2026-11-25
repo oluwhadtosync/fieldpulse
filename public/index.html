@@ -63,6 +63,12 @@
       </div>
     </header>
 
+    <!-- Medical Device Disclaimer Banner -->
+    <div class="medical-disclaimer-banner">
+      <span class="disclaimer-badge">DEMO ONLY</span>
+      <span class="disclaimer-text">Decision-support demo, not a medical device. FieldPulse triage directives must be confirmed by qualified medical personnel.</span>
+    </div>
+
     <!-- Main Content Stage -->
     <main class="app-content">
 
@@ -265,16 +271,38 @@
           <div class="engine-card">
             <div class="card-header-row">
               <span class="card-section-title">ON-DEVICE AI ACCELERATION AUDIT</span>
-              <span class="status-chip green">READY</span>
+              <span class="status-chip green" id="nanoStatusChip">DETECTING...</span>
             </div>
             <p class="engine-card-text">
               <strong>Web Hardware Environment:</strong> Modern Chromium / Web Standards execution context.
-              On-device START decision matrices and clinical regex tokens run in sub-1ms on client threads with zero cloud dependency.
+              Chrome built-in Gemini Nano and on-device START decision matrices run on client threads with zero cloud dependency.
             </p>
             <div class="hardware-spec-grid">
-              <div class="spec-pill"><span>Engine:</span> <strong>Local Triage Logic</strong></div>
-              <div class="spec-pill"><span>Latency:</span> <strong>0ms (Zero Latency)</strong></div>
-              <div class="spec-pill"><span>Cloud Fallback:</span> <strong>Vertex AI Flash 2.5</strong></div>
+              <div class="spec-pill"><span>Engine:</span> <strong id="specEngineName">Firebase AI Logic</strong></div>
+              <div class="spec-pill"><span>On-Device Nano:</span> <strong id="specNanoStatus">Checking...</strong></div>
+              <div class="spec-pill"><span>Cloud Fallback:</span> <strong>Gemini 2.5 Flash</strong></div>
+            </div>
+          </div>
+
+          <!-- Firebase App Check Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">FIREBASE APP CHECK SECURITY</span>
+              <span class="status-chip green" id="appCheckStatusChip">PROTECTED</span>
+            </div>
+            <p class="engine-card-text">
+              <strong>reCAPTCHA Enterprise & Localhost Debug Token:</strong> Secures client-side Firebase AI Logic models and Cloud Firestore directly in the browser against scraping and replay abuse.
+            </p>
+            <div class="hardware-spec-grid">
+              <div class="spec-pill"><span>Provider:</span> <strong>reCAPTCHA Enterprise</strong></div>
+              <div class="spec-pill"><span>Localhost Mode:</span> <strong>Debug Token Active</strong></div>
+              <div class="spec-pill"><span>Backend Protection:</span> <strong>App Check Bound</strong></div>
+            </div>
+            <div class="code-instructions-box mt-3">
+              <div class="code-box-title">Localhost Debug Token Instructions:</div>
+              <div class="code-box-desc">When developing locally on <code>localhost:5000</code>, check DevTools Console for your debug token:</div>
+              <code class="code-snippet">App Check debug token: [YOUR-TOKEN]</code>
+              <div class="code-box-desc mt-1">Register it in Firebase Console &rarr; App Check &rarr; Apps &rarr; Manage debug tokens.</div>
             </div>
           </div>
 
@@ -330,15 +358,15 @@
                 <tbody>
                   <tr>
                     <td><strong>Gemini Nano (Edge)</strong></td>
-                    <td class="text-green">0 - 42 ms</td>
+                    <td class="text-green" id="benchNanoLatency">0 - 42 ms</td>
                     <td class="text-green">$0.00 / free</td>
                     <td class="text-green">100% Offline</td>
                   </tr>
                   <tr>
                     <td><strong>Gemini 2.5 Flash (Cloud)</strong></td>
-                    <td>1,120 ms</td>
-                    <td>$0.00015</td>
-                    <td>Online Only</td>
+                    <td id="benchCloudLatency">780 ms</td>
+                    <td>App Check Secured</td>
+                    <td id="benchCloudAvailability">Available</td>
                   </tr>
                 </tbody>
               </table>
@@ -352,7 +380,7 @@
               <span class="shield-title">Edge PII Firewall</span>
             </div>
             <p class="shield-desc">
-              Sensitive civilian personal health identifiers (names, IDs, civilian numbers) are sanitized on-device prior to telemetry transmission over satellite uplinks.
+              Chrome built-in Gemini Nano redacts sensitive personal identifiers (civilian names, phone numbers, IDs) on-device before any triage metadata syncs to Cloud Firestore or cloud models. If Nano is unavailable, an on-device regex redactor defense runs automatically. Zero unredacted PII leaves the browser.
             </p>
           </div>
 
@@ -444,25 +472,25 @@
             <!-- Auto-Detected Network Routing Status Banner (Parity with Android IntakeDialog.kt) -->
             <div class="routing-banner cloud" id="modalRoutingBanner">
               <span class="badge-dot green" id="routingDot"></span>
-              <span id="routingBannerText">🌐 Vertex AI Cloud (Auto-Detected)</span>
+              <span id="routingBannerText">🌐 Firebase AI Logic (Auto-Detected)</span>
             </div>
 
             <!-- Unified Hybrid AI Action Box (Parity with Android IntakeDialog.kt) -->
             <div class="hybrid-action-box cloud mt-2" id="hybridActionBox">
               <button class="btn-hybrid-process cloud" id="processIntakeBtn">
                 <span id="processIntakeIcon">✨</span>
-                <span id="processIntakeText">Process with Vertex AI Cloud</span>
+                <span id="processIntakeText">Process with Firebase AI Logic</span>
               </button>
 
               <!-- Single-line Route Trail with arrows -->
               <div class="route-trail-row" id="routeTrailRow">
                 <span class="route-pill cloud" id="routePill1">Input</span>
                 <span class="route-trail-arrow">➔</span>
-                <span class="route-pill cloud" id="routePill2">Vertex AI</span>
+                <span class="route-pill cloud" id="routePill2">Firebase AI</span>
                 <span class="route-trail-arrow">➔</span>
-                <span class="route-pill cloud" id="routePill3">Deep Plan</span>
+                <span class="route-pill cloud" id="routePill3">START Rule</span>
                 <span class="route-trail-arrow">➔</span>
-                <span class="route-pill cloud" id="routePill4">Cloud Sync</span>
+                <span class="route-pill cloud" id="routePill4">Firestore</span>
               </div>
             </div>
           </div>
@@ -596,8 +624,8 @@
           <!-- Cloud Gemini 2.5 Flash Synthesis -->
           <div class="detail-box cloud-box mt-3">
             <div class="card-header-row">
-              <span class="cloud-box-title">CLOUD GEMINI 2.5 FLASH</span>
-              <span class="cloud-badge">VERTEX AI CLOUD</span>
+              <span class="cloud-box-title" id="detailCloudTitle">CLOUD GEMINI 2.5 FLASH</span>
+              <span class="cloud-badge" id="detailCloudBadge">FIREBASE AI LOGIC</span>
             </div>
             <div class="cloud-synthesis-content" id="detailCloudText">
               Live Cloud Gemini analysis has not been requested yet. Escalate this critical casualty to Cloud Gemini for deep surgical threat analysis and fluid resuscitation (TXA).
@@ -804,8 +832,31 @@
       </div>
     </div>
 
+    <!-- 5. First-Run Clinical Disclaimer Modal -->
+    <div class="modal-backdrop" id="disclaimerModal" style="display: none;">
+      <div class="modal-card" style="max-width: 440px;">
+        <div class="modal-header">
+          <div>
+            <div class="modal-title">Clinical Decision-Support Notice</div>
+            <div class="modal-subtitle">#BuildHybridAI Challenge Demonstration</div>
+          </div>
+          <button class="modal-close-btn" data-close="disclaimerModal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="disclaimer-dialog-content">
+            <p><strong>Decision-support demo, not a medical device.</strong></p>
+            <p class="mt-2 text-sub">FieldPulse AI is an emergency disaster triage demonstration running hybrid on-device Gemini Nano and cloud Gemini 2.5 Flash via Firebase AI Logic.</p>
+            <p class="mt-2 text-sub">This system assists first responders with speech transcription and START triage protocol extraction. All protocol directives and patient classifications must be confirmed on scene by trained medical personnel.</p>
+          </div>
+          <button class="btn btn-primary btn-block mt-4" id="dismissDisclaimerBtn">
+            I Understand & Acknowledge
+          </button>
+        </div>
+      </div>
+    </div>
+
   </div>
 
-  <script src="app.js?v=2.4.0"></script>
+  <script type="module" src="app.js?v=3.0.0"></script>
 </body>
 </html>

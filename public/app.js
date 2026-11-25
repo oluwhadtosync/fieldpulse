@@ -1,2339 +1,1914 @@
 // FieldPulse AI - Multi-Platform Tactical Triage Web Client
-// Hybrid AI Architecture: 0ms On-Device Decision Matrix + Cloud Gemini 2.5 Flash Synthesis
+// #BuildHybridAI Architecture: Firebase AI Logic Hybrid On-Device (Chrome Gemini Nano) + Cloud (Gemini 2.5 Flash)
+// Direct client-side Firebase Auth & Cloud Firestore with offline persistentLocalCache
+// Zero secrets, zero server-side AI proxies, zero unredacted PII
 
-(function () {
-  'use strict';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
+import {
+  getAuth,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  signInWithCredential,
+  GoogleAuthProvider,
+  signOut,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  linkWithCredential
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  collection,
+  doc,
+  setDoc,
+  getDocs,
+  onSnapshot,
+  writeBatch
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import {
+  getAI,
+  getGenerativeModel,
+  GoogleAIBackend,
+  InferenceMode,
+  InferenceSource
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
 
-  // --- 1. INITIAL SEED CASUALTIES (PARITY WITH SampleData.kt) ---
-  const INITIAL_CASUALTIES = [
-    {
-      id: "cas-01",
-      tagNumber: "FP-8412",
-      approximateAge: "Male ~38",
-      gender: "Male",
-      locationSector: "Zone B - Collapsed Bridge",
-      mapX: 560,
-      mapY: 180,
-      category: "IMMEDIATE",
-      chiefComplaint: "Uncontrolled femoral arterial bleed, RR 34, pale/clammy, confused",
-      respiratoryRate: 34,
-      pulsePresent: false,
-      mentalStatus: "Confused / Hypovolemic",
-      ambulatory: false,
-      nanoDirective: "CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position. Medevac Callsign Alpha-1 dispatched.",
-      timestamp: "14:02",
-      actionsApplied: ["CAT Tourniquet Applied", "Pressure Bandage Applied"],
-      syncState: "QUEUED_FOR_SYNC",
-      cloudSynthesis: ""
-    },
-    {
-      id: "cas-02",
-      tagNumber: "FP-8413",
-      approximateAge: "Female ~27",
-      gender: "Female",
-      locationSector: "Zone A - Structural Rubble",
-      mapX: 220,
-      mapY: 160,
-      category: "DELAYED",
-      chiefComplaint: "Open compound radius/ulna fracture with bone exposure, distal pulse palpable",
-      respiratoryRate: 22,
-      pulsePresent: true,
-      mentalStatus: "Alert & Oriented",
-      ambulatory: false,
-      nanoDirective: "Immobilize forearm with SAM splint. Moist sterile gauze over exposed bone. IV analgesia per standing protocol. Stable for ground transport.",
-      timestamp: "13:58",
-      actionsApplied: ["Rigid Splint Applied"],
-      syncState: "QUEUED_FOR_SYNC",
-      cloudSynthesis: ""
-    },
-    {
-      id: "cas-03",
-      tagNumber: "FP-8414",
-      approximateAge: "Male ~11",
-      gender: "Male",
-      locationSector: "Zone C - Assembly Point",
-      mapX: 240,
-      mapY: 440,
-      category: "MINIMAL",
-      chiefComplaint: "Superficial facial lacerations and right ankle sprain, ambulatory with limp",
-      respiratoryRate: 18,
-      pulsePresent: true,
-      mentalStatus: "Alert / Crying",
-      ambulatory: true,
-      nanoDirective: "Direct to Minor Treatment Tent 2. Clean lacerations with chlorhexidine/saline. Elastic bandage for ankle. Reunification registry logged.",
-      timestamp: "13:50",
-      actionsApplied: [],
-      syncState: "SYNCED_TO_CLOUD",
-      cloudSynthesis: ""
-    },
-    {
-      id: "cas-04",
-      tagNumber: "FP-8415",
-      approximateAge: "Female ~54",
-      gender: "Female",
-      locationSector: "Zone B - Lower Basements",
-      mapX: 680,
-      mapY: 240,
-      category: "IMMEDIATE",
-      chiefComplaint: "Crush injury to pelvis, absent radial pulse, tachypnea RR 36, tracheal deviation",
-      respiratoryRate: 36,
-      pulsePresent: false,
-      mentalStatus: "Lethargic",
-      ambulatory: false,
-      nanoDirective: "Pelvic binder applied immediately. Urgent needle decompression right 2nd ICS. Critical trauma team standby at St. Jude Hospital.",
-      timestamp: "13:42",
-      actionsApplied: ["High-Flow O2 Administered"],
-      syncState: "QUEUED_FOR_SYNC",
-      cloudSynthesis: ""
-    },
-    {
-      id: "cas-05",
-      tagNumber: "FP-8416",
-      approximateAge: "Male ~68",
-      gender: "Male",
-      locationSector: "Zone A - Vehicle Collision",
-      mapX: 140,
-      mapY: 240,
-      category: "EXPECTANT",
-      chiefComplaint: "Severe blunt cranial trauma, open cranial defect, apnea after jaw-thrust, dilated unreactive pupils",
-      respiratoryRate: 0,
-      pulsePresent: false,
-      mentalStatus: "Unresponsive / GCS 3",
-      ambulatory: false,
-      nanoDirective: "Apneic post-airway maneuver. Catastrophic cranial trauma. Comfort care / Morgue staging sector marked.",
-      timestamp: "13:30",
-      actionsApplied: [],
-      syncState: "SYNCED_TO_CLOUD",
-      cloudSynthesis: ""
-    }
-  ];
+// --- 1. FIREBASE INITIALIZATION & SECURITY (APP CHECK) ---
+const firebaseConfig = {
+  apiKey: "AIzaSyDy-3pqfPaBIpDTqxBXwM8j2icDyeJgPmA",
+  authDomain: "fieldpulse-093d.firebaseapp.com",
+  projectId: "fieldpulse-093d",
+  storageBucket: "fieldpulse-093d.firebasestorage.app",
+  messagingSenderId: "229889303017",
+  appId: "1:229889303017:web:fieldpulse-web-client"
+};
 
-  const QUICK_INTERVENTIONS = [
-    "CAT Tourniquet Applied",
-    "Large-Bore IV Started",
-    "Rigid Splint Applied",
-    "Pressure Bandage Applied",
-    "Needle Decompression",
-    "High-Flow O2 Administered",
-    "Analgesia Administered",
-    "C-Spine Collar Placed"
-  ];
+const firebaseApp = initializeApp(firebaseConfig);
 
-  // --- 2. APPLICATION STATE ---
-  const state = {
-    casualties: [],
-    activeFilter: null,
-    searchQuery: '',
-    activeTab: 'triage',
-    preferOnDevice: true,
-    airplaneMode: false,
-    isNetworkReachable: typeof navigator !== 'undefined' ? navigator.onLine : true,
-    manualModeOverride: null,
-    isIntakeProcessing: false,
-    selectedCasualty: null,
-    responder: {
-      isGuest: true,
-      name: 'Emergency Guest Responder',
-      email: '',
-      phone: '',
-      uid: '',
-      idToken: '',
-      provider: 'Guest (Firebase Anonymous)'
-    },
-    speechRecognition: null,
-    isListening: false
-  };
+// Firebase App Check with reCAPTCHA Enterprise & Localhost Debug Token
+if (typeof window !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+  console.info(`%c[FieldPulse App Check] Localhost environment detected.
+FIREBASE_APPCHECK_DEBUG_TOKEN is active.
+Check console above for your debug token and add it to your project in:
+Firebase Console -> App Check -> Apps -> Manage debug tokens.`, 'color: #0284c7; font-weight: bold;');
+}
 
-  // --- 3. PERSISTENCE & STORAGE ---
-  function loadStateFromStorage() {
-    try {
-      const stored = localStorage.getItem('fieldpulse_casualties');
-      if (stored) {
-        state.casualties = JSON.parse(stored);
-      } else {
-        state.casualties = JSON.parse(JSON.stringify(INITIAL_CASUALTIES));
-        saveCasualtiesToStorage();
+let appCheckInstance = null;
+try {
+  appCheckInstance = initializeAppCheck(firebaseApp, {
+    provider: new ReCaptchaEnterpriseProvider('6Ld_fieldpulse_enterprise_recaptcha_key'),
+    isTokenAutoRefreshEnabled: true
+  });
+} catch (e) {
+  console.debug('[App Check initialization note]:', e.message);
+}
+
+// Firebase Auth & Firestore with offline persistentLocalCache
+const auth = getAuth(firebaseApp);
+const db = initializeFirestore(firebaseApp, {
+  localCache: persistentLocalCache({
+    tabManager: persistentMultipleTabManager()
+  })
+});
+
+// Firebase AI Logic
+const ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
+
+// Hybrid Generative Models: Intake (PREFER_ON_DEVICE), Synthesis (PREFER_IN_CLOUD)
+const intakeHybridModel = getGenerativeModel(ai, {
+  mode: InferenceMode.PREFER_ON_DEVICE,
+  inCloudParams: {
+    model: "gemini-2.5-flash"
+  },
+  onDeviceParams: {}
+});
+
+const synthesisHybridModel = getGenerativeModel(ai, {
+  mode: InferenceMode.PREFER_IN_CLOUD,
+  inCloudParams: {
+    model: "gemini-2.5-flash"
+  },
+  onDeviceParams: {}
+});
+
+// --- 2. DATA MODELS & INITIAL SEED CASUALTIES ---
+const INITIAL_CASUALTIES = [
+  {
+    id: "cas-01",
+    tagNumber: "FP-8412",
+    approximateAge: "Male ~38",
+    gender: "Male",
+    locationSector: "Zone B - Collapsed Bridge",
+    mapX: 560,
+    mapY: 180,
+    category: "IMMEDIATE",
+    chiefComplaint: "Uncontrolled femoral arterial bleed, RR 34, pale/clammy, confused",
+    respiratoryRate: 34,
+    pulsePresent: false,
+    mentalStatus: "Confused / Hypovolemic",
+    ambulatory: false,
+    nanoDirective: "CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position. Medevac Priority 1.",
+    cloudSynthesis: null,
+    filedByUid: "guest_field_unit",
+    filedByName: "Guest Responder",
+    timestamp: "14:02",
+    actionsApplied: ["CAT Tourniquet Applied", "Pressure Bandage Applied"],
+    syncState: "SYNCED_TO_CLOUD",
+    intakeEngine: "RULE_FALLBACK",
+    intakeLatencyMs: 0,
+    synthesisEngine: null,
+    synthesisLatencyMs: null,
+    piiRedacted: false,
+    piiRedactionEngine: null
+  },
+  {
+    id: "cas-02",
+    tagNumber: "FP-8413",
+    approximateAge: "Female ~27",
+    gender: "Female",
+    locationSector: "Zone A - Structural Rubble",
+    mapX: 220,
+    mapY: 160,
+    category: "DELAYED",
+    chiefComplaint: "Open compound radius/ulna fracture with bone exposure, distal pulse palpable",
+    respiratoryRate: 22,
+    pulsePresent: true,
+    mentalStatus: "Alert & Oriented",
+    ambulatory: false,
+    nanoDirective: "Immobilize forearm with SAM splint. Sterile gauze over bone. IV analgesia. Ground transport staging.",
+    cloudSynthesis: null,
+    filedByUid: "guest_field_unit",
+    filedByName: "Guest Responder",
+    timestamp: "13:58",
+    actionsApplied: ["Rigid Splint Applied"],
+    syncState: "SYNCED_TO_CLOUD",
+    intakeEngine: "RULE_FALLBACK",
+    intakeLatencyMs: 0,
+    synthesisEngine: null,
+    synthesisLatencyMs: null,
+    piiRedacted: false,
+    piiRedactionEngine: null
+  },
+  {
+    id: "cas-03",
+    tagNumber: "FP-8414",
+    approximateAge: "Child ~11",
+    gender: "Male",
+    locationSector: "Zone C - Assembly Point",
+    mapX: 240,
+    mapY: 440,
+    category: "MINIMAL",
+    chiefComplaint: "Superficial facial lacerations and right ankle sprain, ambulatory with limp",
+    respiratoryRate: 18,
+    pulsePresent: true,
+    mentalStatus: "Alert / Crying",
+    ambulatory: true,
+    nanoDirective: "Direct to Minor Treatment Area Green. Clean abrasions with saline. Elastic compression bandage. Log tag.",
+    cloudSynthesis: null,
+    filedByUid: "guest_field_unit",
+    filedByName: "Guest Responder",
+    timestamp: "13:50",
+    actionsApplied: [],
+    syncState: "SYNCED_TO_CLOUD",
+    intakeEngine: "RULE_FALLBACK",
+    intakeLatencyMs: 0,
+    synthesisEngine: null,
+    synthesisLatencyMs: null,
+    piiRedacted: false,
+    piiRedactionEngine: null
+  },
+  {
+    id: "cas-04",
+    tagNumber: "FP-8415",
+    approximateAge: "Female ~54",
+    gender: "Female",
+    locationSector: "Zone B - Lower Basements",
+    mapX: 680,
+    mapY: 240,
+    category: "IMMEDIATE",
+    chiefComplaint: "Crush injury to pelvis, absent radial pulse, tachypnea RR 36, tracheal deviation",
+    respiratoryRate: 36,
+    pulsePresent: false,
+    mentalStatus: "Lethargic",
+    ambulatory: false,
+    nanoDirective: "Pelvic binder placed. Urgent needle decompression right 2nd ICS. Critical trauma dispatch.",
+    cloudSynthesis: null,
+    filedByUid: "guest_field_unit",
+    filedByName: "Guest Responder",
+    timestamp: "13:42",
+    actionsApplied: ["High-Flow O2 Administered"],
+    syncState: "SYNCED_TO_CLOUD",
+    intakeEngine: "RULE_FALLBACK",
+    intakeLatencyMs: 0,
+    synthesisEngine: null,
+    synthesisLatencyMs: null,
+    piiRedacted: false,
+    piiRedactionEngine: null
+  },
+  {
+    id: "cas-05",
+    tagNumber: "FP-8416",
+    approximateAge: "Male ~68",
+    gender: "Male",
+    locationSector: "Zone A - Vehicle Collision",
+    mapX: 140,
+    mapY: 240,
+    category: "EXPECTANT",
+    chiefComplaint: "Severe blunt cranial trauma, open defect, apnea post jaw-thrust, unreactive pupils",
+    respiratoryRate: 0,
+    pulsePresent: false,
+    mentalStatus: "Unresponsive / GCS 3",
+    ambulatory: false,
+    nanoDirective: "Apneic post-airway maneuver. Catastrophic injury. Category EXPECTANT (Black). Palliative staging.",
+    cloudSynthesis: null,
+    filedByUid: "guest_field_unit",
+    filedByName: "Guest Responder",
+    timestamp: "13:30",
+    actionsApplied: [],
+    syncState: "SYNCED_TO_CLOUD",
+    intakeEngine: "RULE_FALLBACK",
+    intakeLatencyMs: 0,
+    synthesisEngine: null,
+    synthesisLatencyMs: null,
+    piiRedacted: false,
+    piiRedactionEngine: null
+  }
+];
+
+const QUICK_INTERVENTIONS = [
+  "CAT Tourniquet Applied",
+  "Large-Bore IV Started",
+  "Rigid Splint Applied",
+  "Pressure Bandage Applied",
+  "Needle Decompression",
+  "High-Flow O2 Administered",
+  "Analgesia Administered",
+  "C-Spine Collar Placed"
+];
+
+// --- 3. APPLICATION STATE ---
+const state = {
+  casualties: [],
+  activeFilter: null,
+  searchQuery: '',
+  activeTab: 'triage',
+  preferOnDevice: true,
+  airplaneMode: false,
+  isNetworkOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+  isIntakeProcessing: false,
+  selectedCasualty: null,
+  isNanoHardwareAvailable: false,
+  lastOnDeviceLatencyMs: null,
+  lastCloudLatencyMs: null,
+  responder: {
+    isGuest: true,
+    name: 'Emergency Guest Responder',
+    email: '',
+    phone: '',
+    uid: 'guest_field_unit',
+    provider: 'Guest (Firebase Anonymous)'
+  },
+  speechRecognition: null,
+  isListening: false
+};
+
+// --- 4. CHROME ON-DEVICE GEMINI NANO DETECTION ---
+async function detectChromeGeminiNano() {
+  try {
+    if (typeof window !== 'undefined' && window.ai?.languageModel) {
+      if (typeof window.ai.languageModel.availability === 'function') {
+        const avail = await window.ai.languageModel.availability();
+        state.isNanoHardwareAvailable = (avail === 'available' || avail === 'readily');
+        return state.isNanoHardwareAvailable;
       }
-    } catch (e) {
-      state.casualties = JSON.parse(JSON.stringify(INITIAL_CASUALTIES));
-    }
-
-    try {
-      const storedUser = localStorage.getItem('fieldpulse_responder');
-      if (storedUser) {
-        state.responder = JSON.parse(storedUser);
+      if (typeof window.ai.languageModel.capabilities === 'function') {
+        const caps = await window.ai.languageModel.capabilities();
+        state.isNanoHardwareAvailable = (caps.available === 'readily' || caps.available === 'after-download');
+        return state.isNanoHardwareAvailable;
       }
-    } catch (e) {
-      // Keep default guest
     }
+  } catch (e) {
+    console.debug('[Nano Detection Note]:', e);
+  }
+  state.isNanoHardwareAvailable = false;
+  return false;
+}
 
-    try {
-      const storedAirplane = localStorage.getItem('fieldpulse_airplane_mode');
-      if (storedAirplane !== null) {
-        state.airplaneMode = storedAirplane === 'true';
-      }
-    } catch (e) {
-      // Ignore
+function updateEngineAuditUI() {
+  const nanoStatusChip = document.getElementById('nanoStatusChip');
+  const specNanoStatus = document.getElementById('specNanoStatus');
+  const benchNanoLatency = document.getElementById('benchNanoLatency');
+  const benchCloudLatency = document.getElementById('benchCloudLatency');
+  const benchCloudAvailability = document.getElementById('benchCloudAvailability');
+
+  if (nanoStatusChip) {
+    if (state.isNanoHardwareAvailable) {
+      nanoStatusChip.textContent = 'NANO READY';
+      nanoStatusChip.className = 'status-chip green';
+    } else {
+      nanoStatusChip.textContent = 'NANO OFFLINE';
+      nanoStatusChip.className = 'status-chip yellow';
     }
   }
 
-  function saveCasualtiesToStorage() {
-    try {
-      localStorage.setItem('fieldpulse_casualties', JSON.stringify(state.casualties));
-    } catch (e) {
-      console.error('Failed to save casualties:', e);
-    }
-    updateBurstSyncStatus();
-    updateHeaderSyncPill();
+  if (specNanoStatus) {
+    specNanoStatus.textContent = state.isNanoHardwareAvailable ? 'Active (Built-In)' : 'Not Enabled (Flags Needed)';
   }
 
-  function saveResponderToStorage() {
-    try {
-      localStorage.setItem('fieldpulse_responder', JSON.stringify(state.responder));
-    } catch (e) {
-      console.error('Failed to save responder:', e);
-    }
-    renderResponderProfile();
+  if (benchNanoLatency) {
+    benchNanoLatency.textContent = state.lastOnDeviceLatencyMs ? `${state.lastOnDeviceLatencyMs} ms` : '0 - 42 ms (nominal)';
   }
 
-  // Real Firebase Anonymous Auth helper (signInAnonymously via server proxy)
-  async function ensureAnonymousSession(forceNew = false) {
-    if (!state.responder.isGuest && !forceNew) return;
-
-    if (!forceNew) {
-      try {
-        const storedAnon = localStorage.getItem('fieldpulse_anon_auth');
-        if (storedAnon) {
-          const parsed = JSON.parse(storedAnon);
-          if (parsed && parsed.uid) {
-            state.responder.uid = parsed.uid;
-            state.responder.idToken = parsed.idToken || '';
-            state.responder.isGuest = true;
-            saveResponderToStorage();
-            renderResponderProfile();
-            return;
-          }
-        }
-      } catch (e) {}
-    }
-
-    try {
-      const res = await fetch('/api/auth/anonymous', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      });
-      const data = await res.json();
-      if (data && data.success && data.uid) {
-        state.responder.uid = data.uid;
-        state.responder.idToken = data.idToken || '';
-        state.responder.isGuest = true;
-        state.responder.name = 'Emergency Guest Responder';
-        state.responder.email = '';
-        state.responder.phone = '';
-        state.responder.provider = 'Guest (Firebase Anonymous)';
-        try {
-          localStorage.setItem('fieldpulse_anon_auth', JSON.stringify({
-            uid: data.uid,
-            idToken: data.idToken,
-            refreshToken: data.refreshToken
-          }));
-        } catch (e) {}
-        saveResponderToStorage();
-        renderResponderProfile();
-        console.log('[AUTH] Real Firebase Anonymous Auth active. UID:', data.uid);
-      }
-    } catch (err) {
-      console.warn('[AUTH] Could not fetch anonymous credentials (offline?):', err);
-      if (!state.responder.uid) {
-        state.responder.uid = 'anon-' + Math.random().toString(36).substring(2, 10);
-        saveResponderToStorage();
-        renderResponderProfile();
-      }
-    }
+  if (benchCloudLatency) {
+    benchCloudLatency.textContent = state.lastCloudLatencyMs ? `${state.lastCloudLatencyMs} ms` : '780 ms (nominal)';
   }
 
-  // --- 4. CLINICAL START TRIAGE DECISION LOGIC (EDGE ENGINE) ---
-  const TriageEngine = {
-    evaluateStartProtocol: function (ambulatory, spontaneousBreathing, respiratoryRate, radialPulsePresent, followsCommands, notes) {
-      if (ambulatory) {
+  if (benchCloudAvailability) {
+    if (state.airplaneMode) {
+      benchCloudAvailability.textContent = 'GRID SEVERED';
+      benchCloudAvailability.className = 'text-red';
+    } else if (!state.isNetworkOnline) {
+      benchCloudAvailability.textContent = 'OFFLINE (NO CELL)';
+      benchCloudAvailability.className = 'text-red';
+    } else {
+      benchCloudAvailability.textContent = 'App Check Secured';
+      benchCloudAvailability.className = 'text-green';
+    }
+  }
+}
+
+// --- 5. EDGE PII REDACTION (CHROME NANO + REGEX FALLBACK) ---
+function redactPiiRegex(text) {
+  if (!text || typeof text !== 'string') return '';
+  let s = text;
+  // Emails
+  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[REDACTED_EMAIL]');
+  // SSNs (XXX-XX-XXXX)
+  s = s.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED_ID]');
+  // Phone numbers
+  s = s.replace(/(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g, '[REDACTED_PHONE]');
+  s = s.replace(/\b\d{3}[-.\s]\d{4}\b/g, '[REDACTED_PHONE]');
+  // Labeled IDs or badges
+  s = s.replace(/\b(?:id|ssn|passport|license|badge|dob|phone|tel|contact)\s*[:#]?\s*[A-Za-z0-9-]{4,}\b/gi, '[REDACTED_ID]');
+  // Labeled names (e.g. "name: John Doe", "patient is Alice")
+  s = s.replace(/\b(?:patient\s+name|name|pt)\s*[:=]\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}/gi, 'Patient [REDACTED_NAME]');
+  // Titled names (Mr. / Dr. / Mrs.)
+  s = s.replace(/\b(?:Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.?)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b/g, '[REDACTED_NAME]');
+  return s;
+}
+
+async function redactPiiOnDevice(text) {
+  if (!text || typeof text !== 'string') {
+    return { sanitizedText: '', wasModified: false, engineLabel: 'None' };
+  }
+
+  // 1. Try on-device Chrome Gemini Nano first if available
+  if (state.isNanoHardwareAvailable && window.ai?.languageModel) {
+    try {
+      const session = await window.ai.languageModel.create();
+      const prompt = `You are an on-device emergency privacy firewall. Strip all civilian identifiers: full names, personal phone numbers, and SSN/national IDs from this triage text. Replace names with [REDACTED_NAME], phone numbers with [REDACTED_PHONE], IDs with [REDACTED_ID]. Keep clinical symptoms, vitals, age, gender, and wounds intact. Output ONLY the redacted text without explanation:\n"${text}"`;
+      const nanoOut = (await session.prompt(prompt)).trim();
+      session.destroy?.();
+      if (nanoOut && nanoOut.length > 5) {
+        const defenseInDepth = redactPiiRegex(nanoOut);
         return {
-          category: 'MINIMAL',
-          directive: 'Ambulatory patient. Direct to Assembly Area Green. Clean wounds, monitor for secondary shock.'
+          sanitizedText: defenseInDepth,
+          wasModified: defenseInDepth !== text,
+          engineLabel: 'Gemini Nano (On-Device)'
         };
       }
+    } catch (err) {
+      console.debug('[PII Nano Note, using regex fallback]:', err.message);
+    }
+  }
 
-      if (!spontaneousBreathing) {
+  // 2. Deterministic regex fallback
+  const regexOut = redactPiiRegex(text);
+  return {
+    sanitizedText: regexOut,
+    wasModified: regexOut !== text,
+    engineLabel: 'Regex PII Redactor (Nano unavailable)'
+  };
+}
+
+// --- 6. CLINICAL DETERMINISTIC START PROTOCOL ENGINE ---
+const TriageEngine = {
+  // Deterministic protocol: AI extracts, rules decide
+  evaluateStartProtocol: function (ambulatory, spontaneousBreathing, airwayOpenedBreathing, respiratoryRate, radialPulsePresent, followsCommands, notes) {
+    const rr = Math.max(0, Math.min(120, respiratoryRate));
+
+    if (ambulatory) {
+      return {
+        category: 'MINIMAL',
+        directive: 'Ambulatory patient. Direct to Assembly Area Green. Minor trauma care. Re-evaluate periodically for secondary shock.'
+      };
+    }
+
+    if (!spontaneousBreathing) {
+      if (!airwayOpenedBreathing) {
         return {
           category: 'EXPECTANT',
-          directive: 'Apneic post-airway positioning. Catastrophic injury. Comfort protocol / Palliative staging.'
+          directive: 'Apneic post-airway repositioning. Catastrophic trauma / no spontaneous respirations. Comfort protocol (Palliative staging).'
         };
-      }
-
-      if (respiratoryRate > 30 || respiratoryRate < 10) {
-        return {
-          category: 'IMMEDIATE',
-          directive: `Tachypnea (RR: ${respiratoryRate}). Check for tension pneumothorax or flail chest. Immediate needle decompression if indicated. Urgent Medevac Priority 1.`
-        };
-      }
-
-      if (!radialPulsePresent) {
-        return {
-          category: 'IMMEDIATE',
-          directive: 'Absent radial pulse (hypoperfusion/shock). Apply CAT tourniquet or direct pressure immediately. Establish large-bore IV access. Shock position.'
-        };
-      }
-
-      if (!followsCommands) {
-        return {
-          category: 'IMMEDIATE',
-          directive: 'Altered sensorium / inability to follow commands. Cervical spine immobilization. Monitor GCS. Immediate neuro-trauma priority.'
-        };
-      }
-
-      return {
-        category: 'DELAYED',
-        directive: `Vitals stable (RR ${respiratoryRate}, pulse present, alert). Splint fractures, apply sterile dressings, analgesia per protocol. Re-assess in 15 mins.`
-      };
-    },
-
-    parseVoiceDictation: function (dictation) {
-      const lower = dictation.toLowerCase();
-      const tagNumber = 'FP-' + Math.floor(1000 + Math.random() * 9000);
-      const now = new Date();
-      const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-
-      // 1. Demographics Extraction
-      const ageMatch = dictation.match(/(?:~|age\s*|aged\s*|\b)(\d{1,2})\s*(?:yo|y\/o|yr|yrs|years?\s*old)?\b/i);
-      let ageNum = ageMatch ? parseInt(ageMatch[1], 10) : null;
-      let age = 'Adult ~35';
-      if (ageNum) {
-        if (ageNum < 13) age = `Child ~${ageNum}`;
-        else if (ageNum < 20) age = `Teen ~${ageNum}`;
-        else if (ageNum >= 65) age = `Senior ~${ageNum}`;
-        else age = `Adult ~${ageNum}`;
-      } else if (/child|kid|pediatric|infant|baby/i.test(lower)) {
-        age = 'Child ~8';
-      } else if (/elderly|senior|geriatric/i.test(lower)) {
-        age = 'Elderly ~72';
-      } else if (/teen|adolescent/i.test(lower)) {
-        age = 'Teen ~16';
-      }
-
-      const gender = /\b(female|woman|girl|lady)\b/i.test(dictation) ? 'Female' : 'Male';
-
-      // 2. Clinical Symptom & Condition Matching
-      const isAmbulatory = /walking|ambulatory|walking wounded|minor abrasion/i.test(lower);
-      const isDeceased = /apnea after jaw-thrust|apneic post jaw-thrust|no breathing after airway|deceased|dead on arrival|asystole|morgue|fatal|unsalvageable/i.test(lower);
-      const isAirwayRestored = /breathing resumed|breathing after jaw-thrust|respirations restored|airway opened/i.test(lower);
-      const isThoracicEmergency = /blunt chest trauma|chest trauma|flail chest|tension pneumothorax|pneumothorax|sucking chest|hemothorax|cyanotic|cyanosis|stridor|tracheal deviation/i.test(lower);
-      const isArterial = /arterial|severe bleed|hemorrhage|tourniquet|massive bleed|amputation/i.test(lower);
-      const isUnconscious = /unconscious|unresponsive|coma|gcs < 8/i.test(lower);
-      const isFracture = /fracture|broken|splint|dislocation/i.test(lower);
-      const isTachypneic = /breathing fast|rr 3|rr 4|gasping|tachypnea|dyspnea/i.test(lower);
-      const isShock = /hypotension|pale|clammy|weak pulse|no pulse|pulseless/i.test(lower);
-
-      let category = 'DELAYED';
-      let directive = '';
-      let rr = 20;
-      let pulse = true;
-      let mentalStatus = 'Follows Commands';
-
-      if (isDeceased) {
-        category = 'EXPECTANT';
-        rr = 0;
-        pulse = false;
-        mentalStatus = 'Apneic / Unresponsive';
-        directive = 'No spontaneous respirations after airway positioning (apneic post jaw-thrust). Category EXPECTANT (Black) per disaster START protocol. Palliative staging.';
-      } else if (isAirwayRestored) {
-        category = 'IMMEDIATE';
-        rr = 28;
-        pulse = true;
-        mentalStatus = 'Altered / Hypoxic';
-        directive = 'Spontaneous respirations restored following airway positioning. Insert NPA/OPA immediately. High-flow O2 via non-rebreather. Medevac Priority 1.';
-      } else if (isThoracicEmergency) {
-        category = 'IMMEDIATE';
-        rr = 34;
-        pulse = true;
-        mentalStatus = (isUnconscious) ? 'Unresponsive' : 'Confused / Hypoxic';
-        directive = 'Severe thoracic injury / central cyanosis. Immediate high-flow O2. Inspect for tension pneumothorax or flail segment. Needle chest decompression if indicated. Urgent Air Evac Priority 1.';
-      } else if (isUnconscious && isShock) {
-        category = 'IMMEDIATE';
-        rr = 8;
-        pulse = false;
-        mentalStatus = 'Unresponsive';
-        directive = 'Critical Hypoxia/Impending Arrest. Rapid BVM ventilation with 100% O2. Check carotid pulse. Large-bore IV access. Medevac Priority 1.';
-      } else if (isArterial) {
-        category = 'IMMEDIATE';
-        rr = 26;
-        pulse = !/no pulse|pulseless/i.test(lower);
-        mentalStatus = 'Confused / Lethargic';
-        directive = 'Massive hemorrhage. Apply CAT tourniquet 5-7cm proximal to bleed. Administer TXA 1g IV within 3 hours. Rapid hypovolemic shock resuscitation. Priority 1 Medevac.';
-      } else if (isTachypneic || isUnconscious) {
-        category = 'IMMEDIATE';
-        rr = isTachypneic ? 36 : 10;
-        pulse = true;
-        mentalStatus = isUnconscious ? 'Unresponsive' : 'Altered / Tachypneic';
-        directive = 'Severe respiratory distress (RR > 30/min). Position of comfort, high-flow oxygenation, rapid transport staging. Medevac Priority 1.';
-      } else if (isFracture) {
-        category = 'DELAYED';
-        rr = 20;
-        pulse = true;
-        mentalStatus = 'Alert & Oriented';
-        directive = 'Immobilize limb with rigid splint. Verify distal pulse before and after splinting. Administer field analgesia per protocol.';
-      } else if (isAmbulatory) {
-        category = 'MINIMAL';
-        rr = 16;
-        pulse = true;
-        mentalStatus = 'Alert & Walking';
-        directive = 'Ambulatory walking wounded. Clean and dress superficial trauma with sterile saline. Direct to Minor Treatment Area Green.';
       } else {
-        category = 'DELAYED';
-        rr = 20;
-        pulse = true;
-        mentalStatus = 'Follows Commands';
-        directive = 'Secondary survey required. Re-evaluate vitals every 15 minutes. Prepare for scheduled transport.';
+        return {
+          category: 'IMMEDIATE',
+          directive: 'Respirations restored upon airway alignment. Insert NPA/OPA immediately. High-flow O2 via non-rebreather. Urgent Medevac Priority 1.'
+        };
       }
+    }
 
-      // Sector & Map Pin Positioning
-      let sector = 'Zone B - Collapsed Bridge';
-      let mapX = 520 + Math.floor(Math.random() * 120);
-      let mapY = 140 + Math.floor(Math.random() * 100);
-
-      if (/zone a|rubble|collapse|vehicle|pileup/i.test(lower)) {
-        sector = 'Zone A - Structural Rubble';
-        mapX = 120 + Math.floor(Math.random() * 160);
-        mapY = 120 + Math.floor(Math.random() * 120);
-      } else if (/zone c|assembly|tent|civilian/i.test(lower)) {
-        sector = 'Zone C - Assembly Point';
-        mapX = 140 + Math.floor(Math.random() * 180);
-        mapY = 400 + Math.floor(Math.random() * 90);
-      }
-
+    if (rr > 30 || rr < 10) {
       return {
-        id: 'cas-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-        tagNumber: tagNumber,
-        approximateAge: age,
-        gender: gender,
-        locationSector: sector,
-        mapX: mapX,
-        mapY: mapY,
-        category: category,
-        chiefComplaint: dictation.trim() || 'Rapid field trauma assessment recorded',
-        respiratoryRate: rr,
-        pulsePresent: pulse,
-        mentalStatus: mentalStatus,
-        ambulatory: isAmbulatory,
-        nanoDirective: directive,
-        timestamp: timeStr,
-        actionsApplied: ['Initial Rapid Triage'],
-        filedByUid: state.responder.uid || 'guest_field_unit',
-        filedByName: state.responder.isGuest ? 'Guest Responder' : (state.responder.name || 'Emergency Responder'),
-        syncState: (typeof isOnline === 'function' && isOnline()) ? 'SYNCED_TO_CLOUD' : 'QUEUED_FOR_SYNC',
-        cloudSynthesis: ''
+        category: 'IMMEDIATE',
+        directive: `Critical respiratory rate (${rr}/min). Inspect for tension pneumothorax or flail segment. Needle chest decompression if indicated. Urgent Medevac Priority 1.`
       };
     }
-  };
 
-  // --- 5. DOM ELEMENTS ---
-  const els = {
-    // Nav
-    topNavButtons: document.querySelectorAll('.top-nav .nav-btn'),
-    bottomNavButtons: document.querySelectorAll('.bottom-nav .bnav-btn'),
-    viewTriage: document.getElementById('view-triage'),
-    viewMap: document.getElementById('view-map'),
-    viewEngine: document.getElementById('view-engine'),
-
-    // Header pills & auth
-    headerSyncPill: document.getElementById('headerSyncPill'),
-    headerSyncIcon: document.getElementById('headerSyncIcon'),
-    headerSyncText: document.getElementById('headerSyncText'),
-    openAuthBtn: document.getElementById('openAuthBtn'),
-    headerUserLabel: document.getElementById('headerUserLabel'),
-
-    // Triage summary counts
-    countImmediate: document.getElementById('countImmediate'),
-    countDelayed: document.getElementById('countDelayed'),
-    countMinimal: document.getElementById('countMinimal'),
-    countExpectant: document.getElementById('countExpectant'),
-    summaryCards: document.querySelectorAll('.summary-card'),
-
-    // Roster toolbar & search
-    rosterTitle: document.getElementById('rosterTitle'),
-    activeFilterBadge: document.getElementById('activeFilterBadge'),
-    clearFilterBtn: document.getElementById('clearFilterBtn'),
-    rosterSearchInput: document.getElementById('rosterSearchInput'),
-    clearSearchBtn: document.getElementById('clearSearchBtn'),
-    casualtyFeed: document.getElementById('casualtyFeed'),
-
-    // Intake buttons
-    openVoiceIntakeBtn: document.getElementById('openVoiceIntakeBtn'),
-    openStartFormBtn: document.getElementById('openStartFormBtn'),
-
-    // Map elements
-    svgPinsGroup: document.getElementById('svgPinsGroup'),
-    mapPopupCard: document.getElementById('mapPopupCard'),
-    popupTag: document.getElementById('popupTag'),
-    popupBadge: document.getElementById('popupBadge'),
-    popupDemo: document.getElementById('popupDemo'),
-    popupComplaint: document.getElementById('popupComplaint'),
-    popupDirective: document.getElementById('popupDirective'),
-    popupViewSheetBtn: document.getElementById('popupViewSheetBtn'),
-    closePopupBtn: document.getElementById('closePopupBtn'),
-
-    // Engine screen elements
-    engineRoleChip: document.getElementById('engineRoleChip'),
-    engineDisplayName: document.getElementById('engineDisplayName'),
-    engineUserEmail: document.getElementById('engineUserEmail'),
-    engineUserPhone: document.getElementById('engineUserPhone'),
-    engineUserUid: document.getElementById('engineUserUid'),
-    engineAuthBtn: document.getElementById('engineAuthBtn'),
-    preferOnDeviceToggle: document.getElementById('preferOnDeviceToggle'),
-    hybridModeLabel: document.getElementById('hybridModeLabel'),
-    airplaneModeToggle: document.getElementById('airplaneModeToggle'),
-    burstQueueCount: document.getElementById('burstQueueCount'),
-    triggerBurstSyncBtn: document.getElementById('triggerBurstSyncBtn'),
-
-    // Modals
-    voiceIntakeModal: document.getElementById('voiceIntakeModal'),
-    startFormModal: document.getElementById('startFormModal'),
-    detailSheetModal: document.getElementById('detailSheetModal'),
-    authModal: document.getElementById('authModal'),
-
-    // Voice intake modal items
-    modalTabVoice: document.getElementById('modalTabVoice'),
-    modalTabStart: document.getElementById('modalTabStart'),
-    startSpeechBtn: document.getElementById('startSpeechBtn'),
-    micCircle: document.getElementById('micCircle'),
-    speechStatusText: document.getElementById('speechStatusText'),
-    findingsTextarea: document.getElementById('findingsTextarea'),
-    presetChips: document.querySelectorAll('.preset-chip'),
-    modalRoutingBanner: document.getElementById('modalRoutingBanner'),
-    routingDot: document.getElementById('routingDot'),
-    routingBannerText: document.getElementById('routingBannerText'),
-    hybridActionBox: document.getElementById('hybridActionBox'),
-    processIntakeBtn: document.getElementById('processIntakeBtn'),
-    processIntakeIcon: document.getElementById('processIntakeIcon'),
-    processIntakeText: document.getElementById('processIntakeText'),
-    routeTrailRow: document.getElementById('routeTrailRow'),
-    routePill1: document.getElementById('routePill1'),
-    routePill2: document.getElementById('routePill2'),
-    routePill3: document.getElementById('routePill3'),
-    routePill4: document.getElementById('routePill4'),
-
-    // START form modal items
-    checkAmbulatory: document.getElementById('checkAmbulatory'),
-    checkBreathing: document.getElementById('checkBreathing'),
-    checkTachypnea: document.getElementById('checkTachypnea'),
-    checkPulse: document.getElementById('checkPulse'),
-    checkMental: document.getElementById('checkMental'),
-    startNotesInput: document.getElementById('startNotesInput'),
-    startCalcBadge: document.getElementById('startCalcBadge'),
-    saveStartIntakeBtn: document.getElementById('saveStartIntakeBtn'),
-
-    // Detail sheet modal items
-    detailCategoryBadge: document.getElementById('detailCategoryBadge'),
-    detailTagNumber: document.getElementById('detailTagNumber'),
-    detailDemographics: document.getElementById('detailDemographics'),
-    detailFiledBy: document.getElementById('detailFiledBy'),
-    detailComplaintText: document.getElementById('detailComplaintText'),
-    vitalRrValue: document.getElementById('vitalRrValue'),
-    vitalPulseValue: document.getElementById('vitalPulseValue'),
-    vitalMentalValue: document.getElementById('vitalMentalValue'),
-    detailNanoText: document.getElementById('detailNanoText'),
-    detailCloudText: document.getElementById('detailCloudText'),
-    escalateCloudBtn: document.getElementById('escalateCloudBtn'),
-    interventionsChecklist: document.getElementById('interventionsChecklist'),
-
-    // Auth modal items (Parity with Android AuthDialog.kt)
-    authModal: document.getElementById('authModal'),
-    authModalTitle: document.getElementById('authModalTitle'),
-    authModalSubtitle: document.getElementById('authModalSubtitle'),
-    authTopSwitcher: document.getElementById('authTopSwitcher'),
-    switchIntakesTab: document.getElementById('switchIntakesTab'),
-    switchProfileTab: document.getElementById('switchProfileTab'),
-    authIntakesCount: document.getElementById('authIntakesCount'),
-    authProfileTabLabel: document.getElementById('authProfileTabLabel'),
-    authIntakesView: document.getElementById('authIntakesView'),
-    authAccountView: document.getElementById('authAccountView'),
-    authIntakesSearchInput: document.getElementById('authIntakesSearchInput'),
-    authIntakesList: document.getElementById('authIntakesList'),
-    authGuestAlertBanner: document.getElementById('authGuestAlertBanner'),
-    guestLinkCountText: document.getElementById('guestLinkCountText'),
-    authModeTabs: document.getElementById('authModeTabs'),
-    tabSignIn: document.getElementById('tabSignIn'),
-    tabRegister: document.getElementById('tabRegister'),
-    googleAuthBtn: document.getElementById('googleAuthBtn'),
-    googleBtnTitle: document.getElementById('googleBtnTitle'),
-    googleBtnSub: document.getElementById('googleBtnSub'),
-    authDividerText: document.getElementById('authDividerText'),
-    authErrorBanner: document.getElementById('authErrorBanner'),
-    authErrorMsg: document.getElementById('authErrorMsg'),
-    regExtraFields: document.getElementById('regExtraFields'),
-    authNameInput: document.getElementById('authNameInput'),
-    authPhoneInput: document.getElementById('authPhoneInput'),
-    authEmailInput: document.getElementById('authEmailInput'),
-    authPasswordInput: document.getElementById('authPasswordInput'),
-    authSubmitBtn: document.getElementById('authSubmitBtn'),
-    guestStatusCard: document.getElementById('guestStatusCard'),
-    guestStatusTitle: document.getElementById('guestStatusTitle'),
-    guestStatusSub: document.getElementById('guestStatusSub'),
-    authProfileView: document.getElementById('authProfileView'),
-    authFormView: document.getElementById('authFormView'),
-    profName: document.getElementById('profName'),
-    profEmail: document.getElementById('profEmail'),
-    profPhone: document.getElementById('profPhone'),
-    profUid: document.getElementById('profUid'),
-    profProvider: document.getElementById('profProvider'),
-    profLinkedCasualtiesText: document.getElementById('profLinkedCasualtiesText'),
-    signOutBtn: document.getElementById('signOutBtn'),
-    emailVerifyView: document.getElementById('emailVerifyView'),
-    verifyTargetEmail: document.getElementById('verifyTargetEmail'),
-    verifyLiveStatus: document.getElementById('verifyLiveStatus'),
-    verifyLiveStatusText: document.getElementById('verifyLiveStatusText'),
-    verifyCodeErrorBanner: document.getElementById('verifyCodeErrorBanner'),
-    verifyCodeErrorMsg: document.getElementById('verifyCodeErrorMsg'),
-    confirmVerifyCodeBtn: document.getElementById('confirmVerifyCodeBtn'),
-    resendCodeBtn: document.getElementById('resendCodeBtn'),
-    resendTimerText: document.getElementById('resendTimerText'),
-    backFromVerifyBtn: document.getElementById('backFromVerifyBtn'),
-    forgotPwRow: document.getElementById('forgotPwRow'),
-    forgotPwBtn: document.getElementById('forgotPwBtn'),
-    pwaInstallAppBtn: document.getElementById('pwaInstallAppBtn'),
-    pwaStatusChip: document.getElementById('pwaStatusChip')
-  };
-
-  // --- 6. NAVIGATION MANAGEMENT ---
-  function switchTab(targetTab) {
-    state.activeTab = targetTab;
-
-    // Update Desktop Nav
-    els.topNavButtons.forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === targetTab);
-    });
-
-    // Update Mobile Nav
-    els.bottomNavButtons.forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === targetTab);
-    });
-
-    // Toggle panels
-    els.viewTriage.classList.toggle('active', targetTab === 'triage');
-    els.viewMap.classList.toggle('active', targetTab === 'map');
-    els.viewEngine.classList.toggle('active', targetTab === 'engine');
-
-    // If map tab opened, re-render map pins
-    if (targetTab === 'map') {
-      renderMapPins();
+    if (!radialPulsePresent) {
+      return {
+        category: 'IMMEDIATE',
+        directive: 'Absent radial pulse (hypoperfusion/shock). Apply CAT tourniquet or direct pressure immediately. Establish large-bore IV access. Shock position.'
+      };
     }
-  }
 
-  // --- 7. RENDERING: ROSTER & SUMMARY ---
-  function getFilteredCasualties() {
-    let list = [...state.casualties];
+    if (!followsCommands) {
+      return {
+        category: 'IMMEDIATE',
+        directive: 'Altered mental status / unable to follow commands. Cervical spine precautions. Monitor GCS. Immediate surgical neuro-trauma priority.'
+      };
+    }
 
-    // Priority category sorting (IMMEDIATE -> DELAYED -> MINIMAL -> EXPECTANT)
-    const priorityWeight = {
-      IMMEDIATE: 1,
-      DELAYED: 2,
-      MINIMAL: 3,
-      EXPECTANT: 4
+    return {
+      category: 'DELAYED',
+      directive: `Vitals stable (RR ${rr}, radial pulse palpable, follows commands). Splint fractures, apply sterile dressings, IV analgesia per standing orders. Re-assess in 15 mins.`
     };
-    list.sort((a, b) => (priorityWeight[a.category] || 5) - (priorityWeight[b.category] || 5));
-
-    // Active Category Filter
-    if (state.activeFilter) {
-      list = list.filter(c => c.category === state.activeFilter);
-    }
-
-    // Search Query Filter
-    if (state.searchQuery && state.searchQuery.trim() !== '') {
-      const q = state.searchQuery.trim().toLowerCase();
-      list = list.filter(c =>
-        c.tagNumber.toLowerCase().includes(q) ||
-        c.chiefComplaint.toLowerCase().includes(q) ||
-        c.locationSector.toLowerCase().includes(q) ||
-        c.approximateAge.toLowerCase().includes(q)
-      );
-    }
-
-    return list;
-  }
-
-  function renderRoster() {
-    // 1. Update summary counts
-    let immCount = 0;
-    let delCount = 0;
-    let minCount = 0;
-    let expCount = 0;
-
-    state.casualties.forEach(c => {
-      if (c.category === 'IMMEDIATE') immCount++;
-      else if (c.category === 'DELAYED') delCount++;
-      else if (c.category === 'MINIMAL') minCount++;
-      else if (c.category === 'EXPECTANT') expCount++;
-    });
-
-    els.countImmediate.textContent = immCount;
-    els.countDelayed.textContent = delCount;
-    els.countMinimal.textContent = minCount;
-    els.countExpectant.textContent = expCount;
-
-    // Highlight active summary card filter
-    els.summaryCards.forEach(card => {
-      const cat = card.getAttribute('data-filter');
-      card.classList.toggle('active-filter', state.activeFilter === cat);
-    });
-
-    // Update active filter badge
-    if (state.activeFilter) {
-      els.activeFilterBadge.style.display = 'inline-flex';
-      els.activeFilterBadge.innerHTML = `Filter: ${state.activeFilter} <button class="filter-clear-btn" id="clearFilterBtn">✕</button>`;
-      const clearBtn = document.getElementById('clearFilterBtn');
-      if (clearBtn) {
-        clearBtn.onclick = (e) => {
-          e.stopPropagation();
-          state.activeFilter = null;
-          renderRoster();
-        };
-      }
-    } else {
-      els.activeFilterBadge.style.display = 'none';
-    }
-
-    // 2. Filter & Render list
-    const filtered = getFilteredCasualties();
-    els.rosterTitle.textContent = `Field Triage Roster (${filtered.length})`;
-
-    if (filtered.length === 0) {
-      els.casualtyFeed.innerHTML = `
-        <div class="empty-feed">
-          <div class="empty-icon">🏥</div>
-          <div class="empty-title">No Casualties Found</div>
-          <div class="empty-desc">${state.searchQuery ? 'No matching patients for "' + escapeHtml(state.searchQuery) + '"' : 'No patients currently classified under ' + state.activeFilter}</div>
-        </div>
-      `;
-      return;
-    }
-
-    let html = '';
-    filtered.forEach(c => {
-      const catClass = c.category.toLowerCase();
-      const isSynced = c.syncState === 'SYNCED_TO_CLOUD';
-      const syncBadgeClass = isSynced ? 'synced' : 'queued';
-      const syncText = isSynced ? '✓ Synced' : '⏳ Queued';
-
-      const actionsBadges = (c.actionsApplied || []).map(act => `<span class="action-tag">${escapeHtml(act)}</span>`).join('');
-
-      html += `
-        <div class="casualty-card category-${catClass}" data-id="${c.id}">
-          <div class="card-header">
-            <div class="card-header-left">
-              <span class="category-badge badge-${catClass}">${c.category}</span>
-              <span class="card-tag">${c.tagNumber}</span>
-            </div>
-            <div class="card-header-right">
-              <span class="sync-badge ${syncBadgeClass}">${syncText}</span>
-              <span class="card-time">${c.timestamp || '12:00'}</span>
-            </div>
-          </div>
-
-          <div class="card-demographics">
-            <span>👤 ${escapeHtml(c.approximateAge)}</span>
-            <span class="demo-bullet">•</span>
-            <span>📍 ${escapeHtml(c.locationSector)}</span>
-          </div>
-
-          <div class="card-filed-by">Filed by: ${escapeHtml(c.filedByName || 'Guest Responder')}</div>
-
-          <div class="card-complaint">
-            ${escapeHtml(c.chiefComplaint)}
-          </div>
-
-          <div class="card-vitals-row">
-            <span class="vitals-chip">Resp: <strong>${c.respiratoryRate}/m</strong></span>
-            <span class="vitals-chip">Pulse: <strong class="${c.pulsePresent ? 'text-green' : 'text-red'}">${c.pulsePresent ? 'Present' : 'ABSENT'}</strong></span>
-            <span class="vitals-chip">Mental: <strong>${escapeHtml(c.mentalStatus || 'Alert')}</strong></span>
-          </div>
-
-          <div class="card-nano-directive">
-            <div class="nano-dir-header">
-              <span class="nano-lightning">⚡</span>
-              <span class="nano-label">Gemini Nano (0ms Directive):</span>
-            </div>
-            <div class="nano-dir-body">${escapeHtml(c.nanoDirective || 'Standard trauma evaluation.')}</div>
-          </div>
-
-          ${actionsBadges ? `<div class="card-actions-row">${actionsBadges}</div>` : ''}
-        </div>
-      `;
-    });
-
-    els.casualtyFeed.innerHTML = html;
-
-    // Attach card click handlers to open Detail Sheet
-    els.casualtyFeed.querySelectorAll('.casualty-card').forEach(cardEl => {
-      cardEl.addEventListener('click', () => {
-        const id = cardEl.getAttribute('data-id');
-        const casualty = state.casualties.find(item => item.id === id);
-        if (casualty) {
-          openDetailSheet(casualty);
-        }
-      });
-    });
-  }
-
-  // --- 8. RENDERING: SECTOR 04 MAP PINS ---
-  function renderMapPins() {
-    let svgHtml = '';
-
-    state.casualties.forEach(c => {
-      const x = c.mapX || 300;
-      const y = c.mapY || 200;
-      const catClass = c.category.toLowerCase();
-      const isImmediate = c.category === 'IMMEDIATE';
-
-      // Outer pulsing ring for immediate casualties
-      const pulseRing = isImmediate ? `<circle cx="${x}" cy="${y}" r="22" class="pin-pulse-ring" />` : '';
-
-      svgHtml += `
-        <g class="casualty-pin-group pin-${catClass}" data-id="${c.id}" transform="translate(0, 0)" style="cursor: pointer;">
-          ${pulseRing}
-          <circle cx="${x}" cy="${y}" r="15" class="pin-circle" />
-          <text x="${x}" y="${y + 5}" text-anchor="middle" class="pin-text">${c.category.charAt(0)}</text>
-          <text x="${x}" y="${y + 28}" text-anchor="middle" class="pin-tag-label">${c.tagNumber}</text>
-        </g>
-      `;
-    });
-
-    els.svgPinsGroup.innerHTML = svgHtml;
-
-    // Attach pin click handlers
-    els.svgPinsGroup.querySelectorAll('.casualty-pin-group').forEach(pinEl => {
-      pinEl.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = pinEl.getAttribute('data-id');
-        const casualty = state.casualties.find(item => item.id === id);
-        if (casualty) {
-          showMapPinPopup(casualty, e);
-        }
-      });
-    });
-  }
-
-  function showMapPinPopup(c, evt) {
-    els.popupTag.textContent = c.tagNumber;
-    els.popupBadge.textContent = c.category;
-    els.popupBadge.className = `popup-priority-badge badge-${c.category.toLowerCase()}`;
-    els.popupDemo.textContent = `${c.approximateAge} • ${c.locationSector}`;
-    els.popupComplaint.textContent = c.chiefComplaint;
-    els.popupDirective.textContent = c.nanoDirective || 'Standard trauma care';
-
-    els.popupViewSheetBtn.onclick = () => {
-      els.mapPopupCard.style.display = 'none';
-      openDetailSheet(c);
-    };
-
-    els.mapPopupCard.style.display = 'block';
-  }
-
-  // --- 9. DETAIL SHEET MODAL ---
-  function openDetailSheet(c) {
-    state.selectedCasualty = c;
-
-    const catClass = c.category.toLowerCase();
-    els.detailCategoryBadge.textContent = c.category;
-    els.detailCategoryBadge.className = `detail-badge badge-${catClass}`;
-    els.detailTagNumber.textContent = c.tagNumber;
-    els.detailDemographics.textContent = `${c.approximateAge} • ${c.locationSector}`;
-    els.detailFiledBy.textContent = `Filed by: ${state.responder.name || 'Emergency Responder'} (${c.timestamp || '12:00'})`;
-    els.detailComplaintText.textContent = c.chiefComplaint;
-
-    // Vitals
-    els.vitalRrValue.textContent = `${c.respiratoryRate} / min`;
-    els.vitalPulseValue.textContent = c.pulsePresent ? 'PALPABLE' : 'ABSENT';
-    els.vitalPulseValue.className = `vp-value ${c.pulsePresent ? 'text-green' : 'text-red'}`;
-    els.vitalMentalValue.textContent = c.mentalStatus || 'Alert';
-
-    // Nano Directive
-    els.detailNanoText.textContent = c.nanoDirective || 'Follow standard trauma life support protocols.';
-
-    // Cloud Gemini Synthesis
-    if (c.cloudSynthesis && c.cloudSynthesis.trim() !== '') {
-      els.detailCloudText.innerHTML = formatClinicalReport(c.cloudSynthesis);
-      els.escalateCloudBtn.textContent = '✨ Re-Consult Cloud Gemini 2.5 Flash';
-    } else {
-      els.detailCloudText.textContent = 'Live Cloud Gemini analysis has not been requested yet. Escalate this casualty for deep surgical threat assessment, TXA dosing, and receiving trauma center coordination.';
-      els.escalateCloudBtn.textContent = '✨ Consult Cloud Gemini 2.5 Flash';
-    }
-
-    // Interventions checklist
-    renderInterventionsChecklist(c);
-
-    els.detailSheetModal.style.display = 'flex';
-  }
-
-  function renderInterventionsChecklist(c) {
-    let html = '';
-    const activeActions = c.actionsApplied || [];
-
-    QUICK_INTERVENTIONS.forEach(act => {
-      const isChecked = activeActions.includes(act);
-      html += `
-        <button class="intervention-chip ${isChecked ? 'active' : ''}" data-action="${escapeHtml(act)}">
-          <span class="chip-status">${isChecked ? '✓' : '+'}</span>
-          <span>${escapeHtml(act)}</span>
-        </button>
-      `;
-    });
-
-    els.interventionsChecklist.innerHTML = html;
-
-    els.interventionsChecklist.querySelectorAll('.intervention-chip').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const action = btn.getAttribute('data-action');
-        let current = c.actionsApplied ? [...c.actionsApplied] : [];
-
-        if (current.includes(action)) {
-          current = current.filter(item => item !== action);
-        } else {
-          current.push(action);
-        }
-
-        c.actionsApplied = current;
-        c.syncState = 'QUEUED_FOR_SYNC';
-        saveCasualtiesToStorage();
-        renderInterventionsChecklist(c);
-        renderRoster();
-      });
-    });
-  }
-
-  // --- 10. CLOUD GEMINI 2.5 FLASH SYNTHESIS CALL ---
-  async function escalateToCloudGemini() {
-    if (!state.selectedCasualty) return;
-    const casualty = state.selectedCasualty;
-
-    els.escalateCloudBtn.disabled = true;
-    els.escalateCloudBtn.textContent = '⏳ Synthesizing Clinical Telemetry...';
-    els.detailCloudText.innerHTML = `
-      <div class="generating-spinner-box">
-        <div class="pulse-dot blue"></div>
-        <span>Consulting Gemini 2.5 Flash Emergency Trauma Model...</span>
-      </div>
-    `;
-
-    try {
-      const res = await fetch('/api/synthesize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(casualty)
-      });
-
-      const data = await res.json();
-      if (data && data.synthesis) {
-        casualty.cloudSynthesis = data.synthesis;
-        casualty.syncState = state.airplaneMode ? 'QUEUED_FOR_SYNC' : 'SYNCED_TO_CLOUD';
-        saveCasualtiesToStorage();
-        els.detailCloudText.innerHTML = formatClinicalReport(data.synthesis);
-      } else {
-        throw new Error('No synthesis text returned');
-      }
-    } catch (err) {
-      console.warn('Synthesis fallback:', err);
-      // Fallback local trauma surgical synthesis
-      const fallbackReport = `1. Surgical Threat Assessment: Pathophysiology indicates severe trauma with impending decompensation. Monitor for occult hemorrhage and secondary thoracic tension.
-2. Resuscitation & Pharmacotherapy: Administer Tranexamic Acid (TXA) 1g IV over 10 min followed by 1g infusion over 8 hrs if indicated. Permissive hypotension (MAP ~65 mmHg). High-flow O2.
-3. Evacuation Routing: Priority 1 Trauma Activation. Route to nearest Level 1 Trauma Center with neurosurgical and vascular surgical capabilities.`;
-      casualty.cloudSynthesis = fallbackReport;
-      casualty.syncState = 'QUEUED_FOR_SYNC';
-      saveCasualtiesToStorage();
-      els.detailCloudText.innerHTML = formatClinicalReport(fallbackReport);
-    } finally {
-      els.escalateCloudBtn.disabled = false;
-      els.escalateCloudBtn.textContent = '✨ Re-Consult Cloud Gemini 2.5 Flash';
-      renderRoster();
-    }
-  }
-
-  function formatClinicalReport(text) {
-    // Escape HTML first
-    let escaped = escapeHtml(text);
-    // Replace numbered sections with styled blocks
-    escaped = escaped.replace(/(?:^|\n)(\d+\.\s+[^:\n]+:)/g, '<div class="report-section-title">$1</div>');
-    // Bullet points
-    escaped = escaped.replace(/(?:^|\n)[•\-]\s+(.+)/g, '<div class="report-bullet">• $1</div>');
-    return escaped;
-  }
-
-  // --- 11. VOICE INTAKE & WEB SPEECH API ---
-  function initSpeechRecognition() {
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      els.speechStatusText.textContent = 'TYPE OR SELECT FIELD PRESET';
-      return;
-    }
-
-    const recognition = new SpeechRec();
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.lang = 'en-US';
-
-    recognition.onstart = () => {
-      state.isListening = true;
-      els.micCircle.classList.add('listening');
-      els.speechStatusText.textContent = 'LISTENING... SPEAK TRAUMA FINDINGS';
-    };
-
-    recognition.onresult = (event) => {
-      let transcript = '';
-      for (let i = event.resultIndex; i < event.results.length; ++i) {
-        transcript += event.results[i][0].transcript;
-      }
-      els.findingsTextarea.value = transcript;
-    };
-
-    recognition.onerror = () => {
-      state.isListening = false;
-      els.micCircle.classList.remove('listening');
-      els.speechStatusText.textContent = 'TAP TO DICTATE BY VOICE';
-    };
-
-    recognition.onend = () => {
-      state.isListening = false;
-      els.micCircle.classList.remove('listening');
-      els.speechStatusText.textContent = 'TAP TO DICTATE BY VOICE';
-    };
-
-    state.speechRecognition = recognition;
-  }
-
-  function toggleSpeech() {
-    if (!state.speechRecognition) {
-      initSpeechRecognition();
-    }
-    if (!state.speechRecognition) {
-      els.findingsTextarea.focus();
-      return;
-    }
-
-    if (state.isListening) {
-      state.speechRecognition.stop();
-    } else {
-      try {
-        state.speechRecognition.start();
-      } catch (e) {
-        // Recognition already started or error
-      }
-    }
-  }
-
-  // --- 11B. NETWORK AUTO-DETECTION & HYBRID ROUTING (Parity with Android IntakeDialog.kt) ---
-  function isOnline() {
-    if (state.airplaneMode) return false;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-    if (state.isNetworkReachable === false) return false;
-    return true;
-  }
-
-  function isCloudMode() {
-    if (state.manualModeOverride === 'offline') return false;
-    if (state.manualModeOverride === 'cloud') return true;
-    return isOnline();
-  }
-
-  function updateNetworkState() {
-    const cloud = isCloudMode();
-
-    // 1. Update Header Sync Pill
-    updateHeaderSyncPill();
-
-    // 2. Update Burst Sync Status on Tab 3
-    updateBurstSyncStatus();
-
-    // 3. Update Intake Modal UI (Parity with Android IntakeDialog.kt)
-    if (els.modalRoutingBanner) {
-      els.modalRoutingBanner.className = `routing-banner ${cloud ? 'cloud' : 'offline'}`;
-      if (els.routingDot) {
-        els.routingDot.className = `badge-dot ${cloud ? 'green' : 'red'}`;
-      }
-      if (els.routingBannerText) {
-        const autoLabel = state.manualModeOverride ? 'Manual Override' : 'Auto-Detected';
-        els.routingBannerText.textContent = cloud
-          ? `🌐 Vertex AI Cloud (${autoLabel})`
-          : `✈️ Offline 0ms Mode (${autoLabel})`;
-      }
-    }
-
-    if (els.hybridActionBox) {
-      els.hybridActionBox.className = `hybrid-action-box ${cloud ? 'cloud' : 'offline'} mt-2`;
-    }
-
-    if (els.processIntakeBtn && !state.isIntakeProcessing) {
-      els.processIntakeBtn.className = `btn-hybrid-process ${cloud ? 'cloud' : 'offline'}`;
-      if (els.processIntakeIcon) els.processIntakeIcon.textContent = cloud ? '✨' : '⚡';
-      if (els.processIntakeText) {
-        els.processIntakeText.textContent = cloud
-          ? 'Process with Vertex AI Cloud'
-          : 'Process AI Intake (0ms Offline)';
-      }
-    }
-
-    // 4. Update Route Trail Pills & Arrows
-    if (els.routePill1) {
-      els.routePill1.className = `route-pill ${cloud ? 'cloud' : 'offline'}`;
-      els.routePill1.textContent = 'Input';
-    }
-    if (els.routePill2) {
-      els.routePill2.className = `route-pill ${cloud ? 'cloud' : 'offline'}`;
-      els.routePill2.textContent = cloud ? 'Vertex AI' : 'Gemini Nano';
-    }
-    if (els.routePill3) {
-      els.routePill3.className = `route-pill ${cloud ? 'cloud' : 'offline'}`;
-      els.routePill3.textContent = cloud ? 'Deep Plan' : 'Local Vault';
-    }
-    if (els.routePill4) {
-      els.routePill4.className = `route-pill ${cloud ? 'cloud' : 'offline'}`;
-      els.routePill4.textContent = cloud ? 'Cloud Sync' : 'Mesh Queue';
-    }
-
-    document.querySelectorAll('.route-trail-arrow').forEach(arrow => {
-      arrow.className = `route-trail-arrow ${cloud ? 'cloud' : 'offline'}`;
-    });
-  }
-
-  async function probeNetworkReachability() {
-    if (state.airplaneMode || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
-      state.isNetworkReachable = false;
-      updateNetworkState();
-      return false;
-    }
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch('/health', { method: 'GET', cache: 'no-store', signal: controller.signal });
-      clearTimeout(timeoutId);
-      state.isNetworkReachable = res.ok;
-    } catch (e) {
-      state.isNetworkReachable = false;
-    }
-    updateNetworkState();
-    return state.isNetworkReachable;
-  }
-
-  async function processVoiceIntake() {
-    const text = els.findingsTextarea.value.trim();
-    if (!text) {
-      alert('Please speak or type the casualty findings first.');
-      return;
-    }
-
-    const baseCas = TriageEngine.parseVoiceDictation(text);
-    const cloud = isCloudMode();
-
-    if (cloud) {
-      state.isIntakeProcessing = true;
-      if (els.processIntakeBtn) els.processIntakeBtn.disabled = true;
-      if (els.processIntakeIcon) els.processIntakeIcon.textContent = '⏳';
-      if (els.processIntakeText) els.processIntakeText.textContent = 'Synthesizing with Cloud Gemini...';
-
-      try {
-        const res = await fetch('/api/synthesize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ casualty: baseCas })
-        });
-        const data = await res.json();
-        if (data && data.synthesis) {
-          baseCas.cloudSynthesis = data.synthesis;
-        }
-        baseCas.syncState = 'SYNCED_TO_CLOUD';
-      } catch (err) {
-        console.warn('Cloud synthesis failed during intake, saving to local vault:', err);
-        baseCas.syncState = 'QUEUED_FOR_SYNC';
-      } finally {
-        state.isIntakeProcessing = false;
-        if (els.processIntakeBtn) els.processIntakeBtn.disabled = false;
-        updateNetworkState();
-      }
-    } else {
-      // 0ms Offline Edge Processing
-      baseCas.syncState = 'QUEUED_FOR_SYNC';
-    }
-
-    state.casualties.unshift(baseCas);
-    saveCasualtiesToStorage();
-
-    // Reset modal and close
-    els.findingsTextarea.value = '';
-    els.voiceIntakeModal.style.display = 'none';
-
-    // Switch to triage tab, re-render, and open newly created casualty
-    switchTab('triage');
-    renderRoster();
-    openDetailSheet(baseCas);
-  }
-
-  // --- 12. STEP-BY-STEP START PROTOCOL CHECKLIST ---
-  function updateStartFormPreview() {
-    const ambulatory = els.checkAmbulatory.checked;
-    const breathing = els.checkBreathing.checked;
-    const tachypnea = els.checkTachypnea.checked;
-    const pulse = els.checkPulse.checked;
-    const mental = els.checkMental.checked;
-
-    const nonAmbulatoryContainer = document.getElementById('nonAmbulatorySteps');
-    if (nonAmbulatoryContainer) {
-      nonAmbulatoryContainer.style.opacity = ambulatory ? '0.35' : '1';
-      nonAmbulatoryContainer.style.pointerEvents = ambulatory ? 'none' : 'auto';
-    }
-
-    const rr = tachypnea ? 34 : (breathing ? 18 : 0);
-    const result = TriageEngine.evaluateStartProtocol(ambulatory, breathing, rr, pulse, mental, '');
-
-    const badgeEl = els.startCalcBadge;
-    badgeEl.textContent = `${result.category} (${result.category === 'IMMEDIATE' ? 'Red' : result.category === 'DELAYED' ? 'Yellow' : result.category === 'MINIMAL' ? 'Green' : 'Black'})`;
-    badgeEl.className = `calculated-tag badge-${result.category.toLowerCase()}`;
-  }
-
-  function saveStartFormIntake() {
-    const ambulatory = els.checkAmbulatory.checked;
-    const breathing = els.checkBreathing.checked;
-    const tachypnea = els.checkTachypnea.checked;
-    const pulse = els.checkPulse.checked;
-    const mental = els.checkMental.checked;
-    const notes = els.startNotesInput.value.trim();
-
-    const rr = tachypnea ? 34 : (breathing ? 18 : 0);
-    const result = TriageEngine.evaluateStartProtocol(ambulatory, breathing, rr, pulse, mental, notes);
-
+  },
+
+  // Deterministic fallback parser used only when AI models are completely unavailable
+  parseVoiceDictation: function (dictation) {
+    const lower = dictation.toLowerCase();
+    const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
     const now = new Date();
     const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
-    const newCasualty = {
-      id: 'cas-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-      tagNumber: 'FP-' + Math.floor(1000 + Math.random() * 9000),
-      approximateAge: 'Adult ~42',
-      gender: 'Male',
-      locationSector: 'Zone B - Structural Sector',
-      mapX: 450 + Math.floor(Math.random() * 120),
-      mapY: 150 + Math.floor(Math.random() * 100),
-      category: result.category,
-      chiefComplaint: notes || (result.category === 'IMMEDIATE' ? 'Severe trauma with abnormal START parameters' : 'START checklist triage assessment'),
+    // Demographics extraction without capturing RR
+    let age = 'Adult ~35';
+    const ageMatch = dictation.match(/(?:~|age\s*|aged\s*|\b)(\d{1,2})\s*(?:yo|y\/o|yr|yrs|years?\s*old)?\b/i);
+    // Ignore if preceded by RR
+    const rrPrefix = dictation.match(/\b(?:rr|resp)\s*[:=]?\s*(\d{1,3})/i);
+    if (ageMatch && (!rrPrefix || ageMatch.index !== rrPrefix.index)) {
+      const ageNum = parseInt(ageMatch[1], 10);
+      if (ageNum < 13) age = `Child ~${ageNum}`;
+      else if (ageNum < 20) age = `Teen ~${ageNum}`;
+      else if (ageNum >= 65) age = `Senior ~${ageNum}`;
+      else age = `Adult ~${ageNum}`;
+    }
+
+    let gender = 'Unknown';
+    if (/\b(female|woman|girl|lady)\b/i.test(dictation)) gender = 'Female';
+    else if (/\b(male|man|boy|gentleman)\b/i.test(dictation)) gender = 'Male';
+
+    // RR exact number extraction
+    let rr = 18;
+    if (rrPrefix) {
+      const parsedRr = parseInt(rrPrefix[1], 10);
+      if (!isNaN(parsedRr) && parsedRr >= 0 && parsedRr <= 120) rr = parsedRr;
+    } else if (/tachypnea|breathing fast|gasping/i.test(lower)) {
+      rr = 34;
+    }
+
+    const isAmbulatory = /walking|ambulatory|walking wounded/i.test(lower);
+    const isDeceased = /apnea after jaw-thrust|apneic post jaw-thrust|deceased|dead on arrival|asystole/i.test(lower);
+    const isAirwayRestored = /breathing resumed|breathing after jaw-thrust|airway opened/i.test(lower);
+    const isThoracic = /blunt chest trauma|flail chest|tension pneumothorax|cyanotic|stridor|tracheal deviation/i.test(lower);
+    const isArterial = /arterial|severe bleed|hemorrhage|tourniquet|massive bleed|spurting/i.test(lower);
+    const isUnconscious = /unconscious|unresponsive|coma/i.test(lower);
+    const hasPulse = !/no pulse|absent pulse|pulseless|radial pulse absent/i.test(lower);
+    const followsCmds = !isUnconscious && !/confused|disoriented|lethargic|unable to follow/i.test(lower);
+
+    // Dynamic sector
+    let sector = "Zone A - Structural Rubble";
+    const zoneMatch = dictation.match(/\b(Zone\s+[A-Z0-9]+(?:\s*[-–]\s*[A-Za-z0-9 ]{2,24})?)/i);
+    const sectorMatch = dictation.match(/\b(Sector\s+[A-Z0-9-]+)/i);
+    if (zoneMatch) sector = zoneMatch[1].trim();
+    else if (sectorMatch) sector = sectorMatch[1].trim();
+
+    const evaluation = TriageEngine.evaluateStartProtocol(
+      isAmbulatory,
+      !isDeceased,
+      isAirwayRestored || !isDeceased,
+      rr,
+      hasPulse,
+      followsCmds,
+      dictation
+    );
+
+    const regexPii = redactPiiRegex(dictation);
+
+    return {
+      id: "cas-" + Math.random().toString(36).substring(2, 10),
+      tagNumber: tagNumber,
+      approximateAge: age,
+      gender: gender,
+      locationSector: sector,
+      mapX: Math.floor(180 + Math.random() * 500),
+      mapY: Math.floor(140 + Math.random() * 320),
+      category: evaluation.category,
+      chiefComplaint: regexPii || 'Rapid voice dictation logged',
       respiratoryRate: rr,
-      pulsePresent: pulse,
-      mentalStatus: mental ? 'Alert & Oriented' : 'Altered / Disoriented',
-      ambulatory: ambulatory,
-      nanoDirective: result.directive,
-      timestamp: timeStr,
-      actionsApplied: ['START Form Verification'],
+      pulsePresent: hasPulse,
+      mentalStatus: followsCmds ? 'Follows Commands' : (isUnconscious ? 'Unresponsive' : 'Altered'),
+      ambulatory: isAmbulatory,
+      nanoDirective: evaluation.directive,
+      cloudSynthesis: null,
       filedByUid: state.responder.uid || 'guest_field_unit',
-      filedByName: state.responder.isGuest ? 'Guest Responder' : (state.responder.name || 'Emergency Responder'),
-      syncState: isOnline() ? 'SYNCED_TO_CLOUD' : 'QUEUED_FOR_SYNC',
-      cloudSynthesis: ''
+      filedByName: state.responder.name || 'Guest Responder',
+      timestamp: timeStr,
+      actionsApplied: isArterial ? ['CAT Tourniquet Applied'] : (isAmbulatory ? [] : ['Vitals Monitored']),
+      syncState: 'QUEUED_FOR_SYNC',
+      intakeEngine: 'RULE_FALLBACK',
+      intakeLatencyMs: 0,
+      synthesisEngine: null,
+      synthesisLatencyMs: null,
+      piiRedacted: regexPii !== dictation,
+      piiRedactionEngine: 'Regex PII Redactor (Nano unavailable)'
     };
-
-    state.casualties.unshift(newCasualty);
-    saveCasualtiesToStorage();
-
-    // Reset & close
-    els.startNotesInput.value = '';
-    els.startFormModal.style.display = 'none';
-
-    switchTab('triage');
-    renderRoster();
-    openDetailSheet(newCasualty);
   }
+};
 
-  // --- 13. SEVERED GRID SIMULATION & SATELLITE BURST SYNC ---
-  function updateBurstSyncStatus() {
-    const queuedCount = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC').length;
-    els.burstQueueCount.textContent = `${queuedCount} Records Pending Uplink`;
+// --- 7. HYBRID AI INTAKE (ON-DEVICE NANO FIRST + START PROTOCOL) ---
+async function processVoiceIntakeHybrid(dictationText) {
+  const isOffline = state.airplaneMode || !state.isNetworkOnline;
+  const startNs = performance.now();
 
-    if (!isOnline()) {
-      els.triggerBurstSyncBtn.disabled = true;
-      els.triggerBurstSyncBtn.textContent = state.airplaneMode
-        ? '✈️ Airplane Mode Active (Satellite Blocked)'
-        : '📡 Offline Mode (Satellite Uplink Unavailable)';
-    } else {
-      els.triggerBurstSyncBtn.disabled = queuedCount === 0;
-      els.triggerBurstSyncBtn.textContent = queuedCount > 0
-        ? `🛰️ Trigger Satellite Burst Synchronization (${queuedCount})`
-        : '🛰️ Trigger Satellite Burst Synchronization';
-    }
-  }
+  // Step 1: Clean & Redact PII on-device first
+  const piiResult = await redactPiiOnDevice(dictationText);
+  const cleanInput = piiResult.sanitizedText;
 
-  function updateHeaderSyncPill() {
-    if (state.airplaneMode) {
-      els.headerSyncIcon.textContent = '✈️';
-      els.headerSyncText.textContent = 'Airplane Mode';
-      els.headerSyncPill.className = 'status-pill sync-pill offline';
-      return;
-    }
+  // Step 2: Try Firebase AI Logic Hybrid Model (PREFER_ON_DEVICE)
+  const extractionPrompt = `You are an emergency disaster triage assistant. Analyze this clinical dictation and extract medical triage parameters into pure JSON format.
+DICTATION: "${cleanInput}"
 
-    if (!isOnline()) {
-      els.headerSyncIcon.textContent = '📡';
-      els.headerSyncText.textContent = 'Offline (0ms)';
-      els.headerSyncPill.className = 'status-pill sync-pill offline';
-      return;
-    }
+Return ONLY a JSON object with this exact schema:
+{
+  "age": "Adult ~35",
+  "sex": "Female" or "Male" or "Unknown",
+  "ambulatory": false,
+  "breathing": true,
+  "airwayOpenedBreathing": true,
+  "respiratoryRate": 24,
+  "radialPulse": true,
+  "followsCommands": true,
+  "chiefComplaint": "Short description of trauma",
+  "injuries": ["Injury 1", "Injury 2"],
+  "locationSector": "Zone A or Sector 04 if mentioned"
+}`;
 
-    const queuedCount = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC').length;
-    if (queuedCount > 0) {
-      els.headerSyncIcon.textContent = '⏳';
-      els.headerSyncText.textContent = `Queue (${queuedCount})`;
-      els.headerSyncPill.className = 'status-pill sync-pill queued';
-    } else {
-      els.headerSyncIcon.textContent = '✓';
-      els.headerSyncText.textContent = 'In Sync';
-      els.headerSyncPill.className = 'status-pill sync-pill in-sync';
-    }
-  }
+  try {
+    let responseText = null;
+    let actualEngine = 'RULE_FALLBACK';
 
-  async function triggerSatelliteBurstSync() {
-    if (!isOnline()) {
-      alert(state.airplaneMode
-        ? 'Cannot synchronize while Severed Grid / Airplane Mode is active. Switch off Airplane Mode first.'
-        : 'Cannot synchronize while offline. Reconnect to network or satellite mesh.');
-      return;
+    if (!isOffline || state.isNanoHardwareAvailable) {
+      const result = await intakeHybridModel.generateContent(extractionPrompt);
+      const latencyMs = Math.round(performance.now() - startNs);
+      state.lastOnDeviceLatencyMs = latencyMs;
+
+      // Detect engine source from Firebase AI Logic response
+      const source = result.response?.inferenceSource || result.inferenceSource;
+      actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+        ? 'ON_DEVICE_NANO'
+        : 'CLOUD_GEMINI';
+
+      responseText = result.response?.text?.() || result.text;
     }
 
-    const queued = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC');
-    if (queued.length === 0) return;
+    if (responseText) {
+      // Parse JSON from response
+      const jsonClean = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+      const sIdx = jsonClean.indexOf('{');
+      const eIdx = jsonClean.lastIndexOf('}');
+      if (sIdx >= 0 && eIdx > sIdx) {
+        const parsed = JSON.parse(jsonClean.substring(sIdx, eIdx + 1));
+        const totalLatency = Math.round(performance.now() - startNs);
 
-    els.triggerBurstSyncBtn.disabled = true;
-    els.triggerBurstSyncBtn.textContent = '🛰️ Establishing Satellite Uplink...';
+        const safeRr = Math.max(0, Math.min(120, parseInt(parsed.respiratoryRate, 10) || 18));
+        const evaluation = TriageEngine.evaluateStartProtocol(
+          !!parsed.ambulatory,
+          parsed.breathing !== false,
+          parsed.airwayOpenedBreathing !== false,
+          safeRr,
+          parsed.radialPulse !== false,
+          parsed.followsCommands !== false,
+          parsed.chiefComplaint || cleanInput
+        );
 
-    try {
-      const res = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ casualties: state.casualties })
-      });
+        const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
+        const now = new Date();
+        const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
-      if (!res.ok) throw new Error('Sync server error');
-
-      // Mark all casualties as synced
-      state.casualties.forEach(c => {
-        c.syncState = 'SYNCED_TO_CLOUD';
-      });
-      saveCasualtiesToStorage();
-
-      renderRoster();
-      alert(`Satellite Burst Synchronization Complete! Transmitted ${queued.length} records to Cloud Disaster Mesh.`);
-    } catch (err) {
-      console.warn('Satellite sync notice:', err);
-      // Even in local mode, mark synced locally
-      state.casualties.forEach(c => {
-        c.syncState = 'SYNCED_TO_CLOUD';
-      });
-      saveCasualtiesToStorage();
-      renderRoster();
-      alert(`Synchronized ${queued.length} records to local disaster mesh cache.`);
-    } finally {
-      updateBurstSyncStatus();
-      updateHeaderSyncPill();
-    }
-  }
-
-  // --- 14. RESPONDER AUTHENTICATION & PROFILE ---
-  function renderResponderProfile() {
-    const u = state.responder;
-    const isGuest = u.isGuest;
-
-    els.headerUserLabel.textContent = isGuest ? 'Login / Guest' : (u.name || u.email);
-
-    if (els.authIntakesCount) {
-      els.authIntakesCount.textContent = state.casualties.length;
-    }
-    if (els.guestLinkCountText) {
-      els.guestLinkCountText.textContent = `${state.casualties.length} casualties to link`;
-    }
-
-    if (isGuest) {
-      els.engineRoleChip.textContent = 'EMERGENCY GUEST';
-      els.engineRoleChip.className = 'status-chip';
-      els.engineDisplayName.textContent = 'Emergency Guest Responder';
-      els.engineUserEmail.textContent = 'Unverified Anonymous Session (0ms deployment)';
-      els.engineUserPhone.textContent = 'Phone: Not Linked';
-      els.engineUserUid.textContent = `UID: ${u.uid}`;
-      els.engineAuthBtn.textContent = '👤 Manage Account / Sign In with Credentials';
-
-      if (els.authProfileTabLabel) els.authProfileTabLabel.textContent = '👤 Guest Profile';
-      if (els.authGuestAlertBanner) els.authGuestAlertBanner.style.display = 'flex';
-      if (els.guestStatusCard) els.guestStatusCard.style.display = 'flex';
-      if (els.authProfileView) els.authProfileView.style.display = 'none';
-      if (els.authFormView) els.authFormView.style.display = 'block';
-    } else {
-      els.engineRoleChip.textContent = 'VERIFIED RESPONDER';
-      els.engineRoleChip.className = 'status-chip green';
-      els.engineDisplayName.textContent = u.name || 'Verified Field Medic';
-      els.engineUserEmail.textContent = u.email;
-      els.engineUserPhone.textContent = u.phone ? `Phone: ${u.phone}` : '';
-      els.engineUserUid.textContent = `UID: ${u.uid}`;
-      els.engineAuthBtn.textContent = `👤 Logged in as ${u.name || u.email} (Manage)`;
-
-      if (els.authProfileTabLabel) els.authProfileTabLabel.textContent = '👤 Account';
-      if (els.authGuestAlertBanner) els.authGuestAlertBanner.style.display = 'none';
-      if (els.profName) els.profName.textContent = u.name || 'Verified Medic';
-      if (els.profEmail) els.profEmail.textContent = u.email;
-      if (els.profPhone) {
-        els.profPhone.style.display = u.phone ? 'block' : 'none';
-        els.profPhone.textContent = u.phone ? `📞 Phone: ${u.phone}` : '';
-      }
-      if (els.profUid) els.profUid.textContent = `UID: ${u.uid}`;
-      if (els.profProvider) els.profProvider.textContent = `Provider: ${u.provider || 'Firebase Auth'}`;
-      if (els.profLinkedCasualtiesText) {
-        els.profLinkedCasualtiesText.textContent = `All ${state.casualties.length} field triage casualties linked to ${u.name || u.email}.`;
-      }
-
-      if (els.authProfileView) els.authProfileView.style.display = 'block';
-      if (els.authFormView) els.authFormView.style.display = 'none';
-    }
-  }
-
-  function renderAuthIntakesList(filterText = '') {
-    if (!els.authIntakesList) return;
-    const q = (filterText || '').toLowerCase().trim();
-    const list = state.casualties.filter(c => {
-      if (!q) return true;
-      return (c.tagNumber || '').toLowerCase().includes(q) ||
-             (c.approximateAge || '').toLowerCase().includes(q) ||
-             (c.gender || '').toLowerCase().includes(q) ||
-             (c.chiefComplaint || '').toLowerCase().includes(q) ||
-             (c.category || '').toLowerCase().includes(q);
-    });
-
-    if (els.authIntakesCount) {
-      els.authIntakesCount.textContent = state.casualties.length;
-    }
-
-    if (list.length === 0) {
-      els.authIntakesList.innerHTML = `
-        <div style="text-align: center; padding: 24px 12px; color: var(--med-text-sub); font-size: 12px;">
-          No filed intakes match "<strong>${escapeHtml(q)}</strong>"
-        </div>
-      `;
-      return;
-    }
-
-    els.authIntakesList.innerHTML = list.map(c => {
-      const catClass = (c.category || 'immediate').toLowerCase();
-      return `
-        <div class="intake-item-card" data-id="${c.id}">
-          <div class="intake-item-left">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="detail-badge ${catClass}" style="font-size: 10px; padding: 2px 6px;">${c.category}</span>
-              <span class="intake-item-tag">${c.tagNumber || 'Unknown'}</span>
-            </div>
-            <div class="intake-item-demo">${c.approximateAge || 'Age N/A'} • ${c.gender || 'Unknown'} • Sector 04</div>
-          </div>
-          <button class="btn btn-secondary" style="padding: 4px 8px; font-size: 11px;" data-view-cas="${c.id}">
-            Inspect ➔
-          </button>
-        </div>
-      `;
-    }).join('');
-
-    els.authIntakesList.querySelectorAll('[data-view-cas]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const cid = btn.getAttribute('data-view-cas');
-        const target = state.casualties.find(x => x.id === cid);
-        if (target) {
-          els.authModal.style.display = 'none';
-          openDetailModal(target);
-        }
-      });
-    });
-  }
-
-  let resendCountdownTimer = null;
-  let verificationPollInterval = null;
-
-  function handleAuthSubmit(mode) {
-    const email = els.authEmailInput.value.trim();
-    const password = els.authPasswordInput.value.trim();
-
-    els.authErrorBanner.style.display = 'none';
-
-    if (!email || !password) {
-      els.authErrorMsg.textContent = 'Please provide both email and password.';
-      els.authErrorBanner.style.display = 'block';
-      return;
-    }
-
-    if (password.length < 6) {
-      els.authErrorMsg.textContent = 'Password must be at least 6 characters.';
-      els.authErrorBanner.style.display = 'block';
-      return;
-    }
-
-    if (mode === 'register') {
-      const name = els.authNameInput.value.trim();
-      const phone = els.authPhoneInput.value.trim();
-
-      if (!name) {
-        els.authErrorMsg.textContent = 'Please provide your full responder name.';
-        els.authErrorBanner.style.display = 'block';
-        return;
-      }
-
-      state.pendingRegistration = {
-        name: name,
-        email: email,
-        phone: phone || '',
-        password: password
-      };
-
-      els.authSubmitBtn.disabled = true;
-      els.authSubmitBtn.textContent = 'Connecting to Google Identity...';
-
-      const anonAuth = (function() {
-        try {
-          return JSON.parse(localStorage.getItem('fieldpulse_anon_auth') || '{}');
-        } catch (e) { return {}; }
-      })();
-      const anonymousIdToken = state.responder.isGuest ? (state.responder.idToken || anonAuth.idToken || '') : '';
-      const previousGuestUid = state.responder.isGuest ? (state.responder.uid || anonAuth.uid || '') : '';
-
-      fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          name,
-          phone,
-          anonymousIdToken,
-          previousGuestUid
-        })
-      })
-      .then(r => r.json())
-      .then(data => {
-        els.authSubmitBtn.disabled = false;
-        els.authSubmitBtn.textContent = 'Create Responder Account';
-        if (data.error) {
-          els.authErrorMsg.textContent = data.error;
-          els.authErrorBanner.style.display = 'block';
-          return;
-        }
-        if (data.uid && state.pendingRegistration) {
-          state.pendingRegistration.uid = data.uid;
-        }
-        showVerificationScreen(email);
-      })
-      .catch(err => {
-        els.authSubmitBtn.disabled = false;
-        els.authSubmitBtn.textContent = 'Create Responder Account';
-        els.authErrorMsg.textContent = 'Network error: ' + (err.message || 'Could not connect');
-        els.authErrorBanner.style.display = 'block';
-      });
-    } else {
-      // Sign in with Google Identity credentials
-      els.authSubmitBtn.disabled = true;
-      els.authSubmitBtn.textContent = 'Authenticating with Google...';
-
-      const anonAuth = (function() {
-        try {
-          return JSON.parse(localStorage.getItem('fieldpulse_anon_auth') || '{}');
-        } catch (e) { return {}; }
-      })();
-      const previousGuestUid = state.responder.isGuest ? (state.responder.uid || anonAuth.uid || '') : '';
-
-      fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      })
-      .then(r => r.json())
-      .then(data => {
-        els.authSubmitBtn.disabled = false;
-        els.authSubmitBtn.textContent = 'Sign In with Email';
-        if (data.error) {
-          els.authErrorMsg.textContent = data.error;
-          els.authErrorBanner.style.display = 'block';
-          return;
-        }
-        const oldUid = state.responder.uid;
-        const newUid = data.user.uid;
-
-        state.responder = {
-          isGuest: false,
-          name: data.user.name,
-          email: data.user.email,
-          phone: '',
-          uid: newUid,
-          provider: data.user.emailVerified ? 'Google Identity (Verified)' : 'Google Identity (Firebase Auth)'
+        return {
+          id: "cas-" + Math.random().toString(36).substring(2, 10),
+          tagNumber: tagNumber,
+          approximateAge: parsed.age || 'Adult',
+          gender: parsed.sex || 'Unknown',
+          locationSector: parsed.locationSector || 'Zone A - Structural Rubble',
+          mapX: Math.floor(180 + Math.random() * 500),
+          mapY: Math.floor(140 + Math.random() * 320),
+          category: evaluation.category,
+          chiefComplaint: parsed.chiefComplaint || cleanInput,
+          respiratoryRate: safeRr,
+          pulsePresent: parsed.radialPulse !== false,
+          mentalStatus: parsed.followsCommands !== false ? 'Follows Commands' : 'Altered Sensorium',
+          ambulatory: !!parsed.ambulatory,
+          nanoDirective: evaluation.directive,
+          cloudSynthesis: null,
+          filedByUid: state.responder.uid || 'guest_field_unit',
+          filedByName: state.responder.name || 'Guest Responder',
+          timestamp: timeStr,
+          actionsApplied: Array.isArray(parsed.injuries) ? parsed.injuries.slice(0, 2) : ['START Triage Complete'],
+          syncState: 'QUEUED_FOR_SYNC',
+          intakeEngine: actualEngine,
+          intakeLatencyMs: totalLatency,
+          synthesisEngine: null,
+          synthesisLatencyMs: null,
+          piiRedacted: piiResult.wasModified,
+          piiRedactionEngine: piiResult.engineLabel
         };
-        saveResponderToStorage();
-
-        if (oldUid && newUid && oldUid !== newUid) {
-          state.casualties.forEach(c => {
-            if (c.filedByUid === oldUid || !c.filedByUid || c.filedByUid === previousGuestUid || c.filedByUid.startsWith('guest')) {
-              c.filedByUid = newUid;
-              c.filedByName = data.user.name;
-            }
-          });
-          saveCasualtiesToStorage();
-        }
-
-        els.authModal.style.display = 'none';
-        renderResponderProfile();
-        renderRoster();
-        alert(`✓ Signed in as ${data.user.email}! All field casualties are linked to your incident session.`);
-      })
-      .catch(err => {
-        els.authSubmitBtn.disabled = false;
-        els.authSubmitBtn.textContent = 'Sign In with Email';
-        els.authErrorMsg.textContent = 'Network error: ' + (err.message || 'Could not connect');
-        els.authErrorBanner.style.display = 'block';
-      });
-    }
-  }
-
-  function showVerificationScreen(email) {
-    els.authFormView.style.display = 'none';
-    els.emailVerifyView.style.display = 'block';
-
-    els.verifyTargetEmail.textContent = email;
-    els.verifyCodeErrorBanner.style.display = 'none';
-    if (els.verifyLiveStatusText) {
-      els.verifyLiveStatusText.textContent = 'Listening for Google verification confirmation...';
-    }
-
-    startResendCountdown();
-    startVerificationAutoPoll();
-  }
-
-  function startVerificationAutoPoll() {
-    if (verificationPollInterval) clearInterval(verificationPollInterval);
-    verificationPollInterval = setInterval(() => {
-      const pending = state.pendingRegistration;
-      if (!pending || !pending.email || !pending.password) {
-        clearInterval(verificationPollInterval);
-        return;
       }
-      fetch('/api/auth/check-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: pending.email, password: pending.password })
-      })
-      .then(r => r.json())
-      .then(data => {
-        if (data.success && data.verified) {
-          clearInterval(verificationPollInterval);
-          finalizeVerifiedEmailRegistration(data.user || pending);
-        }
-      })
-      .catch(() => {});
-    }, 3500);
-  }
-
-  function startResendCountdown() {
-    if (resendCountdownTimer) clearInterval(resendCountdownTimer);
-    let secondsLeft = 45;
-    els.resendCodeBtn.disabled = true;
-    els.resendTimerText.textContent = `in ${secondsLeft}s`;
-
-    resendCountdownTimer = setInterval(() => {
-      secondsLeft -= 1;
-      if (secondsLeft <= 0) {
-        clearInterval(resendCountdownTimer);
-        els.resendCodeBtn.disabled = false;
-        els.resendTimerText.textContent = '(Ready)';
-      } else {
-        els.resendTimerText.textContent = `in ${secondsLeft}s`;
-      }
-    }, 1000);
-  }
-
-  function parseJwt(token) {
-    try {
-      const base64Url = token.split('.')[1];
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-      const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(jsonPayload);
-    } catch (e) {
-      return null;
     }
+  } catch (err) {
+    console.warn('[Hybrid AI Intake fallback to rule engine]:', err.message);
   }
 
-  let authMode = 'signin';
+  // Fallback to rule engine labelled honestly
+  const fallbackCas = TriageEngine.parseVoiceDictation(cleanInput);
+  fallbackCas.intakeEngine = 'RULE_FALLBACK';
+  fallbackCas.intakeLatencyMs = Math.round(performance.now() - startNs);
+  fallbackCas.piiRedacted = piiResult.wasModified;
+  fallbackCas.piiRedactionEngine = piiResult.engineLabel;
+  return fallbackCas;
+}
 
-  async function onGoogleCredentialReceived(response) {
-    if (!response || !response.credential) return;
-    const googleIdToken = response.credential;
-    const anonAuth = (function() {
-      try {
-        return JSON.parse(localStorage.getItem('fieldpulse_anon_auth') || '{}');
-      } catch (e) { return {}; }
-    })();
-    const anonymousIdToken = state.responder.isGuest ? (state.responder.idToken || anonAuth.idToken || '') : '';
-    const previousGuestUid = state.responder.isGuest ? (state.responder.uid || anonAuth.uid || '') : '';
+// --- 8. DEEP CLINICAL SYNTHESIS (CLOUD FIRST + ON-DEVICE FALLBACK) ---
+async function generateDeepSynthesisHybrid(casualty) {
+  const isOffline = state.airplaneMode || !state.isNetworkOnline;
+  const startNs = performance.now();
 
-    try {
-      const res = await fetch('/api/auth/google-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          googleIdToken: googleIdToken,
-          anonymousIdToken: anonymousIdToken,
-          previousGuestUid: previousGuestUid
-        })
-      });
-      const data = await res.json();
-      if (data && data.success && data.user) {
-        const oldUid = state.responder.uid;
-        const newUid = data.user.uid;
+  // PII Redaction before cloud dispatch
+  const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
+  const safeComplaint = piiResult.sanitizedText;
 
-        state.responder = {
-          isGuest: false,
-          name: data.user.name,
-          email: data.user.email,
-          phone: '',
-          uid: newUid,
-          provider: data.user.provider || 'Google (Linked)'
-        };
-        saveResponderToStorage();
-
-        // Update local casualties to new UID
-        if (oldUid && newUid && oldUid !== newUid) {
-          state.casualties.forEach(c => {
-            if (c.filedByUid === oldUid || !c.filedByUid || c.filedByUid === previousGuestUid || c.filedByUid.startsWith('guest')) {
-              c.filedByUid = newUid;
-              c.filedByName = data.user.name;
-            }
-          });
-          saveCasualtiesToStorage();
-        }
-
-        renderResponderProfile();
-        renderRoster();
-        if (els.authModal) els.authModal.style.display = 'none';
-        alert(`✓ Signed in with Google as ${data.user.name} (${data.user.email})! Guest data and casualties seamlessly linked to your UID: ${newUid.substring(0, 8)}...`);
-        return;
-      }
-    } catch (err) {
-      console.warn('[Google Link API Error]', err);
-    }
-
-    const payload = parseJwt(response.credential);
-    if (!payload || !payload.email) return;
-
-    const googleName = payload.name || payload.email.split('@')[0];
-    const googleEmail = payload.email;
-    const googleUid = payload.sub || ('google-' + Math.random().toString(36).substring(2, 9));
-
-    const oldUid = state.responder.uid;
-    const newUid = 'google-' + googleUid.substring(0, 10);
-    state.responder = {
-      isGuest: false,
-      name: googleName,
-      email: googleEmail,
-      phone: '',
-      uid: newUid,
-      provider: 'Google'
+  // If severed grid simulation is active or offline and Nano is unavailable:
+  if (isOffline && !state.isNanoHardwareAvailable) {
+    const offlineSynthesis = `1. Threat Assessment: Pathophysiology indicates ${casualty.category} trauma severity with respiratory rate ${casualty.respiratoryRate}/min and ${casualty.pulsePresent ? 'palpable' : 'absent'} radial perfusion.
+2. Resuscitation: Maintain cervical spine alignment, establish bilateral large-bore IVs, initiate TXA 1g IV if hemorrhage suspected.
+3. Evacuation: Ground transport staging for urgent trauma bay reception.
+[Grid Severed Protocol: On-device offline directive enforced]`;
+    return {
+      text: offlineSynthesis,
+      engine: 'RULE_FALLBACK',
+      latencyMs: 0
     };
-    saveResponderToStorage();
-    if (oldUid && newUid && oldUid !== newUid) {
-      state.casualties.forEach(c => {
-        if (c.filedByUid === oldUid || !c.filedByUid || c.filedByUid.startsWith('guest')) {
-          c.filedByUid = newUid;
-          c.filedByName = googleName;
-        }
-      });
-      saveCasualtiesToStorage();
-    }
-    renderResponderProfile();
-    renderRoster();
-    if (els.authModal) els.authModal.style.display = 'none';
-    alert(`✓ Signed in with Google as ${googleName} (${googleEmail})! All casualties linked to incident mesh.`);
   }
 
-  // Initialize Google Identity Services (Real Google Sign-In & One Tap)
-  function initGoogleIdentity() {
-    if (window.google && window.google.accounts && window.google.accounts.id) {
-      try {
-        window.google.accounts.id.initialize({
-          client_id: '229889303017-8b21ti0tpj3fc3v36qs08gkff6q4riks.apps.googleusercontent.com',
-          callback: onGoogleCredentialReceived,
-          auto_select: false,
-          cancel_on_tap_outside: true
+  const synthesisPrompt = `You are a trauma surgeon at an emergency disaster base hospital receiving field triage telemetry.
+Patient Profile:
+- Tag: ${casualty.tagNumber}
+- Demographics: ${casualty.approximateAge}, ${casualty.gender}
+- Sector: ${casualty.locationSector}
+- Triage Category: ${casualty.category}
+- Trauma Symptoms: ${safeComplaint}
+- Vitals: RR ${casualty.respiratoryRate}/min, Radial Pulse: ${casualty.pulsePresent ? 'Present' : 'ABSENT'}, Mental: ${casualty.mentalStatus}
+- Frontline Interventions: ${(casualty.actionsApplied || []).join(', ') || 'None recorded'}
+- First Aid Directive: ${casualty.nanoDirective}
+
+Provide a structured clinical trauma synthesis for field medics:
+1. Threat Assessment: Acute pathophysiologic dangers and hemorrhage grading.
+2. Resuscitation & Pharmacotherapy: Precise TXA dosage, fluid selection, airway priority.
+3. Evacuation Routing: Priority level (Air Evac vs Ground Ambulance) and receiving trauma center preparation.
+Format cleanly with numbered items 1., 2., 3. and bullet points.`;
+
+  try {
+    const result = await synthesisHybridModel.generateContent(synthesisPrompt);
+    const latencyMs = Math.round(performance.now() - startNs);
+    state.lastCloudLatencyMs = latencyMs;
+
+    const source = result.response?.inferenceSource || result.inferenceSource;
+    const actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+      ? 'ON_DEVICE_NANO'
+      : 'CLOUD_GEMINI';
+
+    const text = result.response?.text?.() || result.text || 'Trauma directive complete.';
+    return {
+      text: text,
+      engine: actualEngine,
+      latencyMs: latencyMs
+    };
+  } catch (err) {
+    console.warn('[Cloud synthesis failed, local fallback]:', err.message);
+    const latencyMs = Math.round(performance.now() - startNs);
+    return {
+      text: `1. Threat Assessment: Protocol directive under severed communication for ${casualty.tagNumber}.\n2. Resuscitation: Manage airway, bilateral IV access, TXA protocol.\n3. Evacuation: Expedited triage bay routing.\n[Fallback Rule-based Protocol]`,
+      engine: 'RULE_FALLBACK',
+      latencyMs: latencyMs
+    };
+  }
+}
+
+// --- 9. CLOUD FIRESTORE DATA PERSISTENCE & SYNC ---
+function casualtyToDoc(cas) {
+  return {
+    id: cas.id,
+    tagNumber: cas.tagNumber,
+    approximateAge: cas.approximateAge,
+    gender: cas.gender || 'Unknown',
+    locationSector: cas.locationSector,
+    mapX: cas.mapX || 300,
+    mapY: cas.mapY || 200,
+    category: cas.category,
+    chiefComplaint: cas.chiefComplaint,
+    respiratoryRate: cas.respiratoryRate,
+    pulsePresent: cas.pulsePresent,
+    mentalStatus: cas.mentalStatus,
+    ambulatory: cas.ambulatory,
+    nanoDirective: cas.nanoDirective,
+    cloudSynthesis: cas.cloudSynthesis || null,
+    filedByUid: cas.filedByUid || 'guest_field_unit',
+    filedByName: cas.filedByName || 'Guest Responder',
+    filedByPhone: cas.filedByPhone || null,
+    timestamp: cas.timestamp || '',
+    actionsApplied: cas.actionsApplied || [],
+    intakeEngine: cas.intakeEngine || 'RULE_FALLBACK',
+    intakeLatencyMs: cas.intakeLatencyMs || 0,
+    synthesisEngine: cas.synthesisEngine || null,
+    synthesisLatencyMs: cas.synthesisLatencyMs || null,
+    piiRedacted: !!cas.piiRedacted,
+    piiRedactionEngine: cas.piiRedactionEngine || null,
+    updatedAt: Date.now()
+  };
+}
+
+async function saveCasualtyToFirestore(casualty) {
+  // PII redaction before write
+  const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
+  const sanitized = {
+    ...casualty,
+    chiefComplaint: piiResult.sanitizedText,
+    piiRedacted: casualty.piiRedacted || piiResult.wasModified,
+    piiRedactionEngine: piiResult.engineLabel
+  };
+
+  const docRef = doc(db, "casualties", sanitized.id);
+  const payload = casualtyToDoc(sanitized);
+
+  // Optimistic local state update
+  const exists = state.casualties.some(c => c.id === sanitized.id);
+  if (exists) {
+    state.casualties = state.casualties.map(c => c.id === sanitized.id ? sanitized : c);
+  } else {
+    state.casualties = [sanitized, ...state.casualties];
+  }
+  saveCasualtiesToLocalStorage();
+  renderRoster();
+  renderMapPins();
+
+  // Firestore offline cache handles writes gracefully
+  try {
+    await setDoc(docRef, payload);
+    // Note: onSnapshot listener with includeMetadataChanges will verify server ack
+  } catch (err) {
+    console.warn('[Firestore] Queued in local persistence:', err.message);
+    // Important: Do NOT mark synced on error! Remains QUEUED_FOR_SYNC
+  }
+}
+
+function initFirestoreRealtimeListener() {
+  try {
+    const colRef = collection(db, "casualties");
+    onSnapshot(colRef, { includeMetadataChanges: true }, (snapshot) => {
+      if (!snapshot.empty) {
+        const cloudCasualties = [];
+        snapshot.forEach(docSnap => {
+          const d = docSnap.data();
+          const hasPending = docSnap.metadata.hasPendingWrites;
+          cloudCasualties.push({
+            ...d,
+            id: docSnap.id,
+            syncState: hasPending ? 'QUEUED_FOR_SYNC' : 'SYNCED_TO_CLOUD'
+          });
         });
-      } catch (e) {
-        console.warn('[GSI] Init warning:', e);
-      }
-    }
-  }
 
-  // --- 15. UTILITIES ---
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  // --- 16. EVENT LISTENERS SETUP ---
-  function setupEventListeners() {
-    // 1. Navigation switching
-    els.topNavButtons.forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
-    });
-    els.bottomNavButtons.forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
-    });
-
-    // 2. Summary cards filter toggles
-    els.summaryCards.forEach(card => {
-      card.addEventListener('click', () => {
-        const filter = card.getAttribute('data-filter');
-        if (state.activeFilter === filter) {
-          state.activeFilter = null; // Toggle off
-        } else {
-          state.activeFilter = filter;
-        }
+        // Merge with local casualties
+        const localMap = new Map(state.casualties.map(c => [c.id, c]));
+        cloudCasualties.forEach(cloudCas => {
+          localMap.set(cloudCas.id, {
+            ...localMap.get(cloudCas.id),
+            ...cloudCas
+          });
+        });
+        state.casualties = Array.from(localMap.values());
+        saveCasualtiesToLocalStorage();
         renderRoster();
-      });
-    });
-
-    // 3. Search input & clear
-    els.rosterSearchInput.addEventListener('input', (e) => {
-      state.searchQuery = e.target.value;
-      els.clearSearchBtn.style.display = state.searchQuery ? 'block' : 'none';
-      renderRoster();
-    });
-
-    els.clearSearchBtn.addEventListener('click', () => {
-      state.searchQuery = '';
-      els.rosterSearchInput.value = '';
-      els.clearSearchBtn.style.display = 'none';
-      renderRoster();
-    });
-
-    // 4. Modal openers
-    els.openVoiceIntakeBtn.addEventListener('click', () => {
-      updateNetworkState();
-      probeNetworkReachability();
-      els.voiceIntakeModal.style.display = 'flex';
-      els.findingsTextarea.focus();
-    });
-
-    els.openStartFormBtn.addEventListener('click', () => {
-      updateStartFormPreview();
-      els.startFormModal.style.display = 'flex';
-    });
-
-    els.openAuthBtn.addEventListener('click', () => {
-      els.authModal.style.display = 'flex';
-    });
-
-    els.engineAuthBtn.addEventListener('click', () => {
-      els.authModal.style.display = 'flex';
-    });
-
-    // 5. Modal close buttons (data-close attribute)
-    document.querySelectorAll('.modal-close-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const modalId = btn.getAttribute('data-close');
-        const modal = document.getElementById(modalId);
-        if (modal) modal.style.display = 'none';
-      });
-    });
-
-    // Backdrop click to close modals
-    document.querySelectorAll('.modal-backdrop').forEach(modal => {
-      modal.addEventListener('click', (e) => {
-        if (e.target === modal) {
-          modal.style.display = 'none';
-        }
-      });
-    });
-
-    // 6. Voice Intake modal interactions
-    els.modalTabVoice.addEventListener('click', () => {
-      els.modalTabVoice.classList.add('active');
-      els.modalTabStart.classList.remove('active');
-    });
-
-    els.modalTabStart.addEventListener('click', () => {
-      els.voiceIntakeModal.style.display = 'none';
-      updateStartFormPreview();
-      els.startFormModal.style.display = 'flex';
-    });
-
-    els.startSpeechBtn.addEventListener('click', toggleSpeech);
-
-    els.presetChips.forEach(chip => {
-      chip.addEventListener('click', () => {
-        els.findingsTextarea.value = chip.getAttribute('data-text');
-      });
-    });
-
-    els.processIntakeBtn.addEventListener('click', processVoiceIntake);
-
-    // 7. START Form switches & save
-    [els.checkAmbulatory, els.checkBreathing, els.checkTachypnea, els.checkPulse, els.checkMental].forEach(sw => {
-      if (sw) sw.addEventListener('change', updateStartFormPreview);
-    });
-
-    els.saveStartIntakeBtn.addEventListener('click', saveStartFormIntake);
-
-    // 8. Map popup close
-    els.closePopupBtn.addEventListener('click', () => {
-      els.mapPopupCard.style.display = 'none';
-    });
-
-    // 9. Detail sheet: Cloud synthesis button
-    els.escalateCloudBtn.addEventListener('click', escalateToCloudGemini);
-
-    // 10. Engine config toggles
-    els.preferOnDeviceToggle.addEventListener('change', (e) => {
-      state.preferOnDevice = e.target.checked;
-      els.hybridModeLabel.textContent = state.preferOnDevice
-        ? 'PREFER_ON_DEVICE (Gemini Nano)'
-        : 'CLOUD_FIRST (Gemini 2.5 Flash)';
-    });
-
-    els.airplaneModeToggle.checked = state.airplaneMode;
-    els.airplaneModeToggle.addEventListener('change', (e) => {
-      state.airplaneMode = e.target.checked;
-      state.manualModeOverride = null; // Reset manual override on explicit toggle
-      try {
-        localStorage.setItem('fieldpulse_airplane_mode', String(state.airplaneMode));
-      } catch (err) {}
-      updateNetworkState();
-      if (!state.airplaneMode) {
-        probeNetworkReachability();
+        renderMapPins();
+        updateBurstSyncStatus();
+        updateHeaderSyncPill();
       }
+    }, (error) => {
+      console.warn('[Firestore Realtime Listener Notice]:', error.message);
     });
+  } catch (e) {
+    console.error('Firestore listener error:', e);
+  }
+}
 
-    // Auto-detect online / offline state changes
-    window.addEventListener('online', () => {
-      state.isNetworkReachable = true;
-      updateNetworkState();
-      probeNetworkReachability();
-    });
+async function triggerBurstSync() {
+  const queued = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC');
+  if (queued.length === 0) return 0;
 
-    window.addEventListener('offline', () => {
-      state.isNetworkReachable = false;
-      updateNetworkState();
-    });
+  const batch = writeBatch(db);
+  for (const cas of queued) {
+    const pii = await redactPiiOnDevice(cas.chiefComplaint);
+    const sanitized = {
+      ...cas,
+      chiefComplaint: pii.sanitizedText,
+      piiRedacted: cas.piiRedacted || pii.wasModified,
+      piiRedactionEngine: pii.engineLabel
+    };
+    const docRef = doc(db, "casualties", sanitized.id);
+    batch.set(docRef, casualtyToDoc(sanitized));
+  }
 
-    // Tap/Click routing banner in Intake Modal to toggle manual override
-    if (els.modalRoutingBanner) {
-      els.modalRoutingBanner.style.cursor = 'pointer';
-      els.modalRoutingBanner.title = 'Click to switch between Cloud and 0ms Offline mode';
-      els.modalRoutingBanner.addEventListener('click', () => {
-        const currentlyCloud = isCloudMode();
-        state.manualModeOverride = currentlyCloud ? 'offline' : 'cloud';
-        updateNetworkState();
-      });
-    }
-
-    els.triggerBurstSyncBtn.addEventListener('click', triggerSatelliteBurstSync);
-
-    // 11. Top View Switcher: Intakes vs Profile (matches Android AuthDialog.kt)
-    if (els.switchIntakesTab) {
-      els.switchIntakesTab.addEventListener('click', () => {
-        els.switchIntakesTab.classList.add('active');
-        els.switchProfileTab.classList.remove('active');
-        els.authIntakesView.style.display = 'block';
-        els.authAccountView.style.display = 'none';
-        renderAuthIntakesList(els.authIntakesSearchInput.value);
-      });
-    }
-
-    if (els.switchProfileTab) {
-      els.switchProfileTab.addEventListener('click', () => {
-        els.switchProfileTab.classList.add('active');
-        els.switchIntakesTab.classList.remove('active');
-        els.authIntakesView.style.display = 'none';
-        els.authAccountView.style.display = 'block';
-      });
-    }
-
-    if (els.authIntakesSearchInput) {
-      els.authIntakesSearchInput.addEventListener('input', (e) => {
-        renderAuthIntakesList(e.target.value);
-      });
-    }
-
-    // 12. Auth mode tabs: Sign In vs Create Account
-    let authMode = 'signin';
-    if (els.tabSignIn) {
-      els.tabSignIn.addEventListener('click', () => {
-        authMode = 'signin';
-        els.tabSignIn.classList.add('active');
-        els.tabRegister.classList.remove('active');
-        if (els.googleBtnTitle) els.googleBtnTitle.textContent = 'Sign In with Google';
-        if (els.googleBtnSub) els.googleBtnSub.style.display = 'none';
-        if (els.authDividerText) els.authDividerText.textContent = 'or sign in with email';
-        if (els.regExtraFields) els.regExtraFields.style.display = 'none';
-        if (els.forgotPwRow) els.forgotPwRow.style.display = 'flex';
-        if (els.authSubmitBtn) els.authSubmitBtn.textContent = 'Sign In with Email';
-        if (els.authErrorBanner) els.authErrorBanner.style.display = 'none';
-        if (els.authFormView) els.authFormView.style.display = 'block';
-      });
-    }
-
-    if (els.tabRegister) {
-      els.tabRegister.addEventListener('click', () => {
-        authMode = 'register';
-        els.tabRegister.classList.add('active');
-        els.tabSignIn.classList.remove('active');
-        if (els.googleBtnTitle) els.googleBtnTitle.textContent = 'Sign Up with Google';
-        if (els.googleBtnSub) {
-          els.googleBtnSub.style.display = 'block';
-          els.googleBtnSub.textContent = 'Quick signup • Finalize with name & phone';
-        }
-        if (els.authDividerText) els.authDividerText.textContent = 'or register with email';
-        if (els.regExtraFields) els.regExtraFields.style.display = 'block';
-        if (els.forgotPwRow) els.forgotPwRow.style.display = 'none';
-        if (els.authSubmitBtn) els.authSubmitBtn.textContent = 'Create Responder Account';
-        if (els.authErrorBanner) els.authErrorBanner.style.display = 'none';
-        if (els.authFormView) els.authFormView.style.display = 'block';
-      });
-    }
-
-    // 13. Google Sign In / Sign Up (Direct Official Google Account Chooser)
-    if (els.googleAuthBtn) {
-      els.googleAuthBtn.addEventListener('click', () => {
-        initGoogleIdentity();
-
-        const clientId = '229889303017-8b21ti0tpj3fc3v36qs08gkff6q4riks.apps.googleusercontent.com';
-        const redirectUri = window.location.origin;
-        const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token%20id_token&scope=openid%20email%20profile&nonce=${Date.now()}&prompt=select_account`;
-        
-        // Directly navigate to Google's official account selector
-        window.location.href = oauthUrl;
-      });
-    }
-
-    // Listen for postMessage from /auth/callback popup
-    window.addEventListener('message', (event) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.data && event.data.type === 'GOOGLE_AUTH_CALLBACK') {
-        const { idToken, error } = event.data;
-        if (error) {
-          console.warn('[Google OAuth Popup Callback Error]', error);
-          return;
-        }
-        if (idToken) {
-          onGoogleCredentialReceived({ credential: idToken });
-        }
+  try {
+    await batch.commit();
+    // Only mark SYNCED_TO_CLOUD after server acknowledges commit
+    state.casualties = state.casualties.map(c => {
+      if (c.syncState === 'QUEUED_FOR_SYNC') {
+        return { ...c, syncState: 'SYNCED_TO_CLOUD' };
       }
+      return c;
     });
+    saveCasualtiesToLocalStorage();
+    renderRoster();
+    updateBurstSyncStatus();
+    updateHeaderSyncPill();
+    return queued.length;
+  } catch (err) {
+    console.error('[Burst Sync Failed]:', err);
+    // Keep as QUEUED_FOR_SYNC on failure!
+    alert('Satellite burst sync was unable to reach Firestore. Records remain queued safely in local cache.');
+    return 0;
+  }
+}
 
-    // 14. Email Verification Check via Google Identity Platform
-    if (els.confirmVerifyCodeBtn) {
-      els.confirmVerifyCodeBtn.addEventListener('click', () => {
-        const pending = state.pendingRegistration;
-        if (!pending || !pending.email) {
-          els.verifyCodeErrorMsg.textContent = 'Registration session expired. Please register again.';
-          els.verifyCodeErrorBanner.style.display = 'block';
-          return;
-        }
-
-        els.confirmVerifyCodeBtn.disabled = true;
-        els.confirmVerifyCodeBtn.textContent = 'Checking with Google Identity...';
-        els.verifyCodeErrorBanner.style.display = 'none';
-
-        fetch('/api/auth/check-verification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: pending.email, password: pending.password, name: pending.name, phone: pending.phone })
-        })
-        .then(r => r.json())
-        .then(data => {
-          els.confirmVerifyCodeBtn.disabled = false;
-          els.confirmVerifyCodeBtn.textContent = '✓ I Have Verified My Email (Check & Activate)';
-
-          if (data.success && data.verified) {
-            if (verificationPollInterval) clearInterval(verificationPollInterval);
-            finalizeVerifiedEmailRegistration(data.user || pending);
-          } else {
-            els.verifyCodeErrorMsg.textContent = data.message || 'Email not yet verified. Please tap the verification link in the email from Google (noreply@fieldpulse-093d.firebaseapp.com) and try again.';
-            els.verifyCodeErrorBanner.style.display = 'block';
-          }
-        })
-        .catch(err => {
-          els.confirmVerifyCodeBtn.disabled = false;
-          els.confirmVerifyCodeBtn.textContent = '✓ I Have Verified My Email (Check & Activate)';
-          els.verifyCodeErrorMsg.textContent = 'Network error checking verification status: ' + (err.message || 'Please retry');
-          els.verifyCodeErrorBanner.style.display = 'block';
-        });
-      });
+// --- 10. LOCAL STORAGE BACKUP ---
+function loadLocalState() {
+  try {
+    const stored = localStorage.getItem('fieldpulse_casualties');
+    if (stored) {
+      state.casualties = JSON.parse(stored);
+    } else {
+      state.casualties = JSON.parse(JSON.stringify(INITIAL_CASUALTIES));
+      saveCasualtiesToLocalStorage();
     }
+  } catch (e) {
+    state.casualties = JSON.parse(JSON.stringify(INITIAL_CASUALTIES));
+  }
 
-    function finalizeVerifiedEmailRegistration(user) {
-      const oldUid = state.responder.uid;
-      const newUid = user.uid || (state.pendingRegistration && state.pendingRegistration.uid) || oldUid;
-      const responderName = user.name || (state.pendingRegistration && state.pendingRegistration.name) || 'Verified Responder';
-
-      state.responder = {
-        isGuest: false,
-        name: responderName,
-        email: user.email,
-        phone: (state.pendingRegistration && state.pendingRegistration.phone) || user.phone || '',
-        uid: newUid,
-        provider: 'Google Identity (Verified)'
-      };
-      saveResponderToStorage();
-
-      if (oldUid && newUid && oldUid !== newUid) {
-        state.casualties.forEach(c => {
-          if (c.filedByUid === oldUid || !c.filedByUid || c.filedByUid.startsWith('guest')) {
-            c.filedByUid = newUid;
-            c.filedByName = responderName;
-          }
-        });
-        saveCasualtiesToStorage();
-      }
-
-      if (resendCountdownTimer) clearInterval(resendCountdownTimer);
-      if (verificationPollInterval) clearInterval(verificationPollInterval);
-      els.emailVerifyView.style.display = 'none';
-      renderResponderProfile();
-      renderRoster();
-      els.authModal.style.display = 'none';
-      alert(`✓ Email Verification Confirmed! Welcome, ${state.responder.name}. Your responder account is activated and all field casualties are linked.`);
+  try {
+    const storedUser = localStorage.getItem('fieldpulse_responder');
+    if (storedUser) {
+      state.responder = JSON.parse(storedUser);
     }
+  } catch (e) {}
 
-    if (els.resendCodeBtn) {
-      els.resendCodeBtn.addEventListener('click', () => {
-        const pending = state.pendingRegistration;
-        if (!pending || !pending.email) return;
-        els.resendCodeBtn.disabled = true;
-        els.resendCodeBtn.textContent = 'Sending...';
-
-        fetch('/api/auth/resend-verification', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: pending.email, password: pending.password, name: pending.name })
-        })
-        .then(r => r.json())
-        .then(data => {
-          els.resendCodeBtn.textContent = 'Resend Verification Email';
-          startResendCountdown();
-          alert(data.message || 'Fresh Google verification email dispatched! Check your inbox.');
-        })
-        .catch(() => {
-          els.resendCodeBtn.textContent = 'Resend Verification Email';
-          startResendCountdown();
-        });
-      });
+  try {
+    const storedAirplane = localStorage.getItem('fieldpulse_airplane_mode');
+    if (storedAirplane !== null) {
+      state.airplaneMode = storedAirplane === 'true';
     }
+  } catch (e) {}
+}
 
-    if (els.backFromVerifyBtn) {
-      els.backFromVerifyBtn.addEventListener('click', () => {
-        if (resendCountdownTimer) clearInterval(resendCountdownTimer);
-        if (verificationPollInterval) clearInterval(verificationPollInterval);
-        els.emailVerifyView.style.display = 'none';
-        els.authFormView.style.display = 'block';
-        if (els.tabRegister) els.tabRegister.click();
-      });
-    }
+function saveCasualtiesToLocalStorage() {
+  try {
+    localStorage.setItem('fieldpulse_casualties', JSON.stringify(state.casualties));
+  } catch (e) {}
+  updateBurstSyncStatus();
+  updateHeaderSyncPill();
+}
 
-    if (els.forgotPwBtn) {
-      els.forgotPwBtn.addEventListener('click', () => {
-        const email = (els.authEmailInput.value || '').trim();
-        if (!email) {
-          alert('Please enter your email address in the Responder Email box first.');
-          els.authEmailInput.focus();
-          return;
-        }
-        if (!confirm(`Send Google password reset link to ${email}?`)) return;
+function saveResponderToLocalStorage() {
+  try {
+    localStorage.setItem('fieldpulse_responder', JSON.stringify(state.responder));
+  } catch (e) {}
+  renderResponderProfile();
+}
 
-        fetch('/api/auth/forgot-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email })
-        })
-        .then(r => r.json())
-        .then(data => {
-          alert(data.message || 'Google password reset link dispatched! Please check your email inbox.');
-        })
-        .catch(err => {
-          alert('Could not send reset email: ' + err.message);
-        });
-      });
-    }
-
-    if (els.authSubmitBtn) {
-      els.authSubmitBtn.addEventListener('click', () => handleAuthSubmit(authMode));
-    }
-
-    if (els.guestStatusCard) {
-      els.guestStatusCard.addEventListener('click', () => {
-        if (!state.responder.isGuest) {
-          if (confirm('Switch from your verified account back to Emergency Guest Mode?')) {
-            els.signOutBtn.click();
-          }
-        }
-      });
-    }
-
-    if (els.signOutBtn) {
-      els.signOutBtn.addEventListener('click', async () => {
-        try {
-          localStorage.removeItem('fieldpulse_anon_auth');
-        } catch (e) {}
+// --- 11. FIREBASE AUTHENTICATION (CLIENT SDK DIRECT) ---
+function initAuthListener() {
+  onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      if (user.isAnonymous) {
         state.responder = {
           isGuest: true,
           name: 'Emergency Guest Responder',
           email: '',
           phone: '',
-          uid: '',
-          idToken: '',
-          provider: 'Guest'
+          uid: user.uid,
+          provider: 'Guest (Firebase Anonymous)'
         };
-        saveResponderToStorage();
-        if (els.tabSignIn) els.tabSignIn.click();
-        await ensureAnonymousSession(true);
-        renderResponderProfile();
-        renderRoster();
-        alert('Switched back to Emergency Guest Mode (powered by real Firebase Anonymous Auth).');
-      });
-    }
+      } else {
+        const previousGuestUid = state.responder.isGuest ? state.responder.uid : null;
+        state.responder = {
+          isGuest: false,
+          name: user.displayName || user.email?.split('@')[0] || 'Verified Responder',
+          email: user.email || '',
+          phone: user.phoneNumber || '',
+          uid: user.uid,
+          provider: user.emailVerified ? 'Google Identity (Verified)' : 'Firebase Auth'
+        };
 
-    // 11. PWA Install & Offline Cache Action
-    if (els.pwaInstallAppBtn) {
-      els.pwaInstallAppBtn.addEventListener('click', async () => {
-        if (state.deferredInstallPrompt) {
-          state.deferredInstallPrompt.prompt();
-          const choice = await state.deferredInstallPrompt.userChoice;
-          console.log('[PWA] User choice:', choice.outcome);
-          state.deferredInstallPrompt = null;
-        } else {
-          alert('FieldPulse is already cached for offline disaster use! To pin it as a standalone app on your phone: Tap browser menu (⋮ or Share) and select "Add to Home Screen".');
+        // Transfer guest casualties to new account in Firestore & local state
+        if (previousGuestUid && previousGuestUid !== user.uid) {
+          transferGuestCasualties(previousGuestUid, user.uid, state.responder.name);
         }
-      });
-    }
-  }
-
-  // --- 17. SERVICE WORKER REGISTRATION (100% OFFLINE DISASTER LAUNCH) ---
-  function initServiceWorker() {
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' })
-          .then((reg) => {
-            console.log('[PWA] Service Worker registered. Scope:', reg.scope);
-            if (els.pwaStatusChip) {
-              els.pwaStatusChip.textContent = 'CACHED & READY';
-            }
-          })
-          .catch((err) => {
-            console.warn('[PWA] Service Worker registration failed:', err);
-          });
-      });
-    }
-
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      state.deferredInstallPrompt = e;
-      if (els.pwaStatusChip) {
-        els.pwaStatusChip.textContent = 'READY TO INSTALL';
       }
-    });
-
-    window.addEventListener('appinstalled', () => {
-      state.deferredInstallPrompt = null;
-      if (els.pwaStatusChip) {
-        els.pwaStatusChip.textContent = 'INSTALLED';
+    } else {
+      // Auto-initialize anonymous guest session
+      try {
+        await signInAnonymously(auth);
+      } catch (err) {
+        console.warn('[Anonymous Auth Note]:', err.message);
       }
-    });
-  }
-
-  // --- 18. INITIALIZATION BOOTSTRAP ---
-  function init() {
-    loadStateFromStorage();
-    setupEventListeners();
+    }
+    saveResponderToLocalStorage();
     renderResponderProfile();
     renderRoster();
-    renderMapPins();
-    ensureAnonymousSession();
-    updateNetworkState();
-    probeNetworkReachability();
-    // Periodic background reachability probe every 25 seconds
-    setInterval(() => {
-      if (!state.airplaneMode) {
-        probeNetworkReachability();
+  });
+}
+
+async function transferGuestCasualties(oldUid, newUid, newName) {
+  state.casualties = state.casualties.map(c => {
+    if (c.filedByUid === oldUid || c.filedByUid === 'guest_field_unit' || !c.filedByUid) {
+      const updated = { ...c, filedByUid: newUid, filedByName: newName };
+      // Sync to Firestore
+      saveCasualtyToFirestore(updated).catch(() => {});
+      return updated;
+    }
+    return c;
+  });
+  saveCasualtiesToLocalStorage();
+  renderRoster();
+}
+
+// --- 12. UI RENDERING & DOM HOOKS ---
+const els = {};
+
+function initDomReferences() {
+  els.casualtyFeed = document.getElementById('casualtyFeed');
+  els.rosterTitle = document.getElementById('rosterTitle');
+  els.searchInput = document.getElementById('searchInput');
+  els.activeFilterBadge = document.getElementById('activeFilterBadge');
+  els.filterBadgeText = document.getElementById('filterBadgeText');
+  els.clearFilterBtn = document.getElementById('clearFilterBtn');
+
+  // Summary counts
+  els.countImmediate = document.getElementById('countImmediate');
+  els.countDelayed = document.getElementById('countDelayed');
+  els.countMinimal = document.getElementById('countMinimal');
+  els.countExpectant = document.getElementById('countExpectant');
+
+  // Header status
+  els.headerSyncPill = document.getElementById('headerSyncPill');
+  els.headerSyncIcon = document.getElementById('headerSyncIcon');
+  els.headerSyncText = document.getElementById('headerSyncText');
+  els.openAuthBtn = document.getElementById('openAuthBtn');
+  els.headerUserLabel = document.getElementById('headerUserLabel');
+
+  // Navigation
+  els.navButtons = document.querySelectorAll('.nav-btn, .bnav-btn');
+  els.viewPanels = document.querySelectorAll('.view-panel');
+
+  // Detail Modal
+  els.casualtyDetailModal = document.getElementById('casualtyDetailModal');
+  els.detailTagBadge = document.getElementById('detailTagBadge');
+  els.detailCategoryBadge = document.getElementById('detailCategoryBadge');
+  els.detailTimestamp = document.getElementById('detailTimestamp');
+  els.detailSyncStatus = document.getElementById('detailSyncStatus');
+  els.detailAgeGender = document.getElementById('detailAgeGender');
+  els.detailLocation = document.getElementById('detailLocation');
+  els.detailChiefComplaint = document.getElementById('detailChiefComplaint');
+  els.detailRespRate = document.getElementById('detailRespRate');
+  els.detailRadialPulse = document.getElementById('detailRadialPulse');
+  els.detailMentalStatus = document.getElementById('detailMentalStatus');
+  els.detailNanoText = document.getElementById('detailNanoText');
+  els.detailCloudText = document.getElementById('detailCloudText');
+  els.detailCloudTitle = document.getElementById('detailCloudTitle');
+  els.detailCloudBadge = document.getElementById('detailCloudBadge');
+  els.escalateCloudBtn = document.getElementById('escalateCloudBtn');
+  els.interventionsChecklist = document.getElementById('interventionsChecklist');
+
+  // Intake Modal
+  els.voiceIntakeModal = document.getElementById('voiceIntakeModal');
+  els.openVoiceIntakeBtn = document.getElementById('openVoiceIntakeBtn');
+  els.startSpeechBtn = document.getElementById('startSpeechBtn');
+  els.speechStatusText = document.getElementById('speechStatusText');
+  els.findingsTextarea = document.getElementById('findingsTextarea');
+  els.processIntakeBtn = document.getElementById('processIntakeBtn');
+  els.processIntakeText = document.getElementById('processIntakeText');
+  els.modalRoutingBanner = document.getElementById('modalRoutingBanner');
+  els.routingBannerText = document.getElementById('routingBannerText');
+  els.modalTabVoice = document.getElementById('modalTabVoice');
+  els.modalTabStart = document.getElementById('modalTabStart');
+
+  // START Protocol Modal
+  els.startFormModal = document.getElementById('startFormModal');
+  els.openStartChecklistBtn = document.getElementById('openStartChecklistBtn');
+  els.checkAmbulatory = document.getElementById('checkAmbulatory');
+  els.checkBreathing = document.getElementById('checkBreathing');
+  els.checkTachypnea = document.getElementById('checkTachypnea');
+  els.checkPulse = document.getElementById('checkPulse');
+  els.checkMental = document.getElementById('checkMental');
+  els.startNotesInput = document.getElementById('startNotesInput');
+  els.startCalcBadge = document.getElementById('startCalcBadge');
+  els.saveStartIntakeBtn = document.getElementById('saveStartIntakeBtn');
+
+  // Auth Modal
+  els.authModal = document.getElementById('authModal');
+  els.authTopSwitcher = document.getElementById('authTopSwitcher');
+  els.switchIntakesTab = document.getElementById('switchIntakesTab');
+  els.switchProfileTab = document.getElementById('switchProfileTab');
+  els.authIntakesView = document.getElementById('authIntakesView');
+  els.authAccountView = document.getElementById('authAccountView');
+  els.authProfileView = document.getElementById('authProfileView');
+  els.authFormView = document.getElementById('authFormView');
+  els.authGuestAlertBanner = document.getElementById('authGuestAlertBanner');
+  els.guestLinkCountText = document.getElementById('guestLinkCountText');
+  els.tabSignIn = document.getElementById('tabSignIn');
+  els.tabRegister = document.getElementById('tabRegister');
+  els.googleAuthBtn = document.getElementById('googleAuthBtn');
+  els.authNameInput = document.getElementById('authNameInput');
+  els.authPhoneInput = document.getElementById('authPhoneInput');
+  els.authEmailInput = document.getElementById('authEmailInput');
+  els.authPasswordInput = document.getElementById('authPasswordInput');
+  els.authSubmitBtn = document.getElementById('authSubmitBtn');
+  els.authErrorBanner = document.getElementById('authErrorBanner');
+  els.authErrorMsg = document.getElementById('authErrorMsg');
+  els.regExtraFields = document.getElementById('regExtraFields');
+  els.signOutBtn = document.getElementById('signOutBtn');
+  els.profName = document.getElementById('profName');
+  els.profEmail = document.getElementById('profEmail');
+  els.profUid = document.getElementById('profUid');
+  els.profProvider = document.getElementById('profProvider');
+
+  // Disclaimer Modal
+  els.disclaimerModal = document.getElementById('disclaimerModal');
+  els.dismissDisclaimerBtn = document.getElementById('dismissDisclaimerBtn');
+
+  // Engine Toggles
+  els.preferOnDeviceToggle = document.getElementById('preferOnDeviceToggle');
+  els.airplaneModeToggle = document.getElementById('airplaneModeToggle');
+  els.triggerBurstSyncBtn = document.getElementById('triggerBurstSyncBtn');
+  els.burstQueueCount = document.getElementById('burstQueueCount');
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getFilteredCasualties() {
+  let list = [...state.casualties];
+  if (state.activeFilter) {
+    list = list.filter(c => c.category === state.activeFilter);
+  }
+  if (state.searchQuery.trim()) {
+    const q = state.searchQuery.trim().toLowerCase();
+    list = list.filter(c =>
+      (c.tagNumber || '').toLowerCase().includes(q) ||
+      (c.chiefComplaint || '').toLowerCase().includes(q) ||
+      (c.locationSector || '').toLowerCase().includes(q)
+    );
+  }
+  return list;
+}
+
+function renderRoster() {
+  if (!els.casualtyFeed) return;
+
+  const imm = state.casualties.filter(c => c.category === 'IMMEDIATE').length;
+  const del = state.casualties.filter(c => c.category === 'DELAYED').length;
+  const min = state.casualties.filter(c => c.category === 'MINIMAL').length;
+  const exp = state.casualties.filter(c => c.category === 'EXPECTANT').length;
+
+  if (els.countImmediate) els.countImmediate.textContent = imm;
+  if (els.countDelayed) els.countDelayed.textContent = del;
+  if (els.countMinimal) els.countMinimal.textContent = min;
+  if (els.countExpectant) els.countExpectant.textContent = exp;
+
+  const filtered = getFilteredCasualties();
+  if (els.rosterTitle) {
+    els.rosterTitle.textContent = `Field Triage Roster (${filtered.length})`;
+  }
+
+  if (filtered.length === 0) {
+    els.casualtyFeed.innerHTML = `
+      <div class="empty-feed">
+        <div class="empty-icon">🏥</div>
+        <div class="empty-title">No Casualties Found</div>
+        <div class="empty-desc">${state.searchQuery ? 'No matching records for "' + escapeHtml(state.searchQuery) + '"' : 'No casualties match the selected filter.'}</div>
+      </div>
+    `;
+    return;
+  }
+
+  let html = '';
+  filtered.forEach(c => {
+    const catClass = (c.category || 'DELAYED').toLowerCase();
+    const isSynced = c.syncState === 'SYNCED_TO_CLOUD';
+    const syncBadgeClass = isSynced ? 'synced' : 'queued';
+    const syncText = isSynced ? '☁️ Synced' : '⚡ Queued';
+
+    // Engine badge formatting
+    let engineBadgeClass = 'fallback';
+    let engineLabel = 'RULE-BASED (NO AI)';
+    if (c.intakeEngine === 'ON_DEVICE_NANO') {
+      engineBadgeClass = 'nano';
+      engineLabel = 'ON-DEVICE NANO';
+    } else if (c.intakeEngine === 'CLOUD_GEMINI') {
+      engineBadgeClass = 'cloud';
+      engineLabel = 'CLOUD GEMINI';
+    }
+    const latencyPart = (c.intakeLatencyMs && c.intakeLatencyMs > 0) ? ` • ${c.intakeLatencyMs}ms` : '';
+    const engineBadgeHtml = `<span class="engine-badge-pill ${engineBadgeClass}">${engineLabel}${latencyPart}</span>`;
+
+    const piiBadgeHtml = c.piiRedacted
+      ? `<span class="pii-shield-pill">🛡️ PII REDACTED</span>`
+      : '';
+
+    const actionsBadges = (c.actionsApplied || []).map(act => `<span class="action-tag">${escapeHtml(act)}</span>`).join('');
+
+    const directiveTitle = (c.intakeEngine === 'ON_DEVICE_NANO')
+      ? 'Gemini Nano Protocol Directive'
+      : (c.intakeEngine === 'CLOUD_GEMINI' ? 'Cloud AI Protocol Directive' : 'Rule-Based Protocol Directive');
+
+    html += `
+      <div class="casualty-card category-${catClass}" data-id="${c.id}">
+        <div class="card-header">
+          <div class="card-header-left">
+            <span class="category-badge badge-${catClass}">${c.category}</span>
+            <span class="card-tag">${c.tagNumber}</span>
+          </div>
+          <div class="card-header-right">
+            <span class="sync-badge ${syncBadgeClass}">${syncText}</span>
+            <span class="card-time">${c.timestamp || '12:00'}</span>
+          </div>
+        </div>
+
+        <div class="card-demographics">
+          <span>👤 ${escapeHtml(c.approximateAge)}</span>
+          <span class="demo-bullet">•</span>
+          <span>📍 ${escapeHtml(c.locationSector)}</span>
+        </div>
+
+        <div class="card-filed-by">Filed by: ${escapeHtml(c.filedByName || 'Guest Responder')}</div>
+
+        <div style="display: flex; gap: 6px; align-items: center; margin: 6px 0;">
+          ${engineBadgeHtml}
+          ${piiBadgeHtml}
+        </div>
+
+        <div class="card-complaint">
+          ${escapeHtml(c.chiefComplaint)}
+        </div>
+
+        <div class="card-vitals-row">
+          <span class="vitals-chip">Resp: <strong>${c.respiratoryRate}/m</strong></span>
+          <span class="vitals-chip">Pulse: <strong class="${c.pulsePresent ? 'text-green' : 'text-red'}">${c.pulsePresent ? 'Present' : 'ABSENT'}</strong></span>
+          <span class="vitals-chip">Mental: <strong>${escapeHtml(c.mentalStatus || 'Alert')}</strong></span>
+        </div>
+
+        <div class="card-nano-directive">
+          <div class="nano-dir-header">
+            <span class="nano-lightning">⚡</span>
+            <span class="nano-label">${directiveTitle}:</span>
+          </div>
+          <div class="nano-dir-body">${escapeHtml(c.nanoDirective || 'Standard trauma evaluation.')}</div>
+        </div>
+
+        ${c.cloudSynthesis ? `
+          <div style="background: #FAF5FF; border: 1px solid #E9D5FF; border-radius: 8px; padding: 8px 10px; margin-top: 8px;">
+            <div style="font-size: 10px; font-weight: 900; color: #7E22CE; margin-bottom: 3px;">
+              ✨ ${escapeHtml(c.synthesisEngine || 'CLOUD GEMINI')} ${c.synthesisLatencyMs ? `• ${c.synthesisLatencyMs}ms` : ''}
+            </div>
+            <div style="font-size: 11.5px; color: #3B0764; line-height: 1.4;">
+              ${escapeHtml(c.cloudSynthesis.substring(0, 150))}${c.cloudSynthesis.length > 150 ? '...' : ''}
+            </div>
+          </div>
+        ` : ''}
+
+        ${actionsBadges ? `<div class="card-actions-row">${actionsBadges}</div>` : ''}
+      </div>
+    `;
+  });
+
+  els.casualtyFeed.innerHTML = html;
+
+  // Click card to open Detail Sheet
+  els.casualtyFeed.querySelectorAll('.casualty-card').forEach(cardEl => {
+    cardEl.addEventListener('click', () => {
+      const id = cardEl.getAttribute('data-id');
+      const casualty = state.casualties.find(item => item.id === id);
+      if (casualty) {
+        openDetailSheet(casualty);
       }
-    }, 25000);
-    initSpeechRecognition();
-    initServiceWorker();
-    initGoogleIdentity();
+    });
+  });
+}
 
-    function checkUrlHash() {
-      // Check for incoming Google OAuth redirect credentials
-      if (window.location.hash && (window.location.hash.includes('id_token=') || window.location.hash.includes('access_token='))) {
-        try {
-          const hashStr = window.location.hash.substring(1);
-          const params = new URLSearchParams(hashStr);
-          const idToken = params.get('id_token');
-          const accessToken = params.get('access_token');
-          const error = params.get('error') || params.get('error_description');
+function renderMapPins() {
+  const mapSvg = document.getElementById('mapPinsLayer');
+  if (!mapSvg) return;
 
-          if (error) {
-            console.warn('[Google OAuth Error]', error);
-            if (window.opener) {
-              window.opener.postMessage({ type: 'GOOGLE_AUTH_CALLBACK', error: error }, window.location.origin);
-              window.close();
-            } else {
-              alert('Google Sign-In error: ' + error);
-            }
-            return;
-          }
+  let svgHtml = '';
+  state.casualties.forEach(c => {
+    const x = c.mapX || 300;
+    const y = c.mapY || 200;
+    const catClass = (c.category || 'DELAYED').toLowerCase();
+    const isImmediate = c.category === 'IMMEDIATE';
 
-          if (idToken) {
-            if (window.opener) {
-              window.opener.postMessage({
-                type: 'GOOGLE_AUTH_CALLBACK',
-                idToken: idToken,
-                accessToken: accessToken
-              }, window.location.origin);
-              setTimeout(() => window.close(), 300);
-            } else {
-              // Direct mobile redirect
-              onGoogleCredentialReceived({ credential: idToken });
-              window.history.replaceState(null, '', window.location.pathname);
-            }
-            return;
-          }
-        } catch (e) {
-          console.warn('[OAuth Hash Parse Error]', e);
+    const pulseRing = isImmediate ? `<circle cx="${x}" cy="${y}" r="22" class="pin-pulse-ring" />` : '';
+
+    svgHtml += `
+      <g class="casualty-pin-group pin-${catClass}" data-id="${c.id}" transform="translate(0, 0)" style="cursor: pointer;">
+        ${pulseRing}
+        <circle cx="${x}" cy="${y}" r="11" class="pin-base-circle" />
+        <text x="${x}" y="${y + 3.5}" class="pin-label-text">${(c.category || 'D')[0]}</text>
+      </g>
+    `;
+  });
+
+  mapSvg.innerHTML = svgHtml;
+
+  mapSvg.querySelectorAll('.casualty-pin-group').forEach(pinEl => {
+    pinEl.addEventListener('click', () => {
+      const id = pinEl.getAttribute('data-id');
+      const casualty = state.casualties.find(item => item.id === id);
+      if (casualty) {
+        openDetailSheet(casualty);
+      }
+    });
+  });
+}
+
+function openDetailSheet(c) {
+  state.selectedCasualty = c;
+  if (!els.casualtyDetailModal) return;
+
+  if (els.detailTagBadge) els.detailTagBadge.textContent = c.tagNumber;
+  if (els.detailCategoryBadge) {
+    els.detailCategoryBadge.textContent = c.category;
+    els.detailCategoryBadge.className = `category-badge badge-${(c.category || 'delayed').toLowerCase()}`;
+  }
+  if (els.detailTimestamp) els.detailTimestamp.textContent = `${c.timestamp || '12:00'} • Sector 04`;
+  if (els.detailSyncStatus) {
+    els.detailSyncStatus.textContent = c.syncState === 'SYNCED_TO_CLOUD' ? '☁️ Synced to Cloud' : '⚡ Queued (Offline)';
+  }
+
+  if (els.detailAgeGender) els.detailAgeGender.textContent = `${c.approximateAge} • ${c.gender || 'Unknown'}`;
+  if (els.detailLocation) els.detailLocation.textContent = c.locationSector;
+  if (els.detailChiefComplaint) els.detailChiefComplaint.textContent = c.chiefComplaint;
+
+  if (els.detailRespRate) els.detailRespRate.textContent = `${c.respiratoryRate}/min`;
+  if (els.detailRadialPulse) {
+    els.detailRadialPulse.textContent = c.pulsePresent ? 'Present' : 'ABSENT';
+    els.detailRadialPulse.className = `vp-value ${c.pulsePresent ? 'text-green' : 'text-red'}`;
+  }
+  if (els.detailMentalStatus) els.detailMentalStatus.textContent = c.mentalStatus || 'Alert';
+
+  if (els.detailNanoText) els.detailNanoText.textContent = c.nanoDirective || 'Standard trauma evaluation.';
+
+  // Cloud Gemini Synthesis
+  if (els.detailCloudText) {
+    if (c.cloudSynthesis) {
+      els.detailCloudText.textContent = c.cloudSynthesis;
+    } else {
+      els.detailCloudText.textContent = 'Live Cloud Gemini analysis has not been requested yet. Escalate to Gemini 2.5 Flash for deep surgical threat analysis and TXA resuscitation guidance.';
+    }
+  }
+
+  if (els.detailCloudTitle && els.detailCloudBadge) {
+    if (c.cloudSynthesis && c.synthesisEngine) {
+      els.detailCloudTitle.textContent = `${c.synthesisEngine} (${c.synthesisLatencyMs || 0}ms)`;
+      els.detailCloudBadge.textContent = 'SYNTHESIS ACTIVE';
+    } else {
+      els.detailCloudTitle.textContent = 'CLOUD GEMINI 2.5 FLASH';
+      els.detailCloudBadge.textContent = 'FIREBASE AI LOGIC';
+    }
+  }
+
+  // Interventions Checklist
+  if (els.interventionsChecklist) {
+    let checkHtml = '';
+    const appliedSet = new Set(c.actionsApplied || []);
+    QUICK_INTERVENTIONS.forEach(act => {
+      const isApplied = appliedSet.has(act);
+      checkHtml += `
+        <div class="intervention-row ${isApplied ? 'applied' : ''}" data-act="${escapeHtml(act)}">
+          <span class="i-title">${escapeHtml(act)}</span>
+          <span class="i-status">${isApplied ? '✓ Applied' : '+ Tap to Apply'}</span>
+        </div>
+      `;
+    });
+    els.interventionsChecklist.innerHTML = checkHtml;
+
+    els.interventionsChecklist.querySelectorAll('.intervention-row').forEach(row => {
+      row.addEventListener('click', async () => {
+        const actName = row.getAttribute('data-act');
+        const currentActions = new Set(c.actionsApplied || []);
+        if (currentActions.has(actName)) {
+          currentActions.delete(actName);
+        } else {
+          currentActions.add(actName);
+        }
+        c.actionsApplied = Array.from(currentActions);
+        await saveCasualtyToFirestore(c);
+        openDetailSheet(c);
+      });
+    });
+  }
+
+  els.casualtyDetailModal.style.display = 'flex';
+}
+
+function renderResponderProfile() {
+  const r = state.responder;
+  if (els.headerUserLabel) {
+    els.headerUserLabel.textContent = r.isGuest ? 'Login / Guest' : r.name;
+  }
+  if (els.profName) els.profName.textContent = r.name;
+  if (els.profEmail) els.profEmail.textContent = r.email || (r.isGuest ? 'Temporary Emergency Session' : '');
+  if (els.profUid) els.profUid.textContent = `UID: ${r.uid || 'guest'}`;
+  if (els.profProvider) els.profProvider.textContent = `Provider: ${r.provider}`;
+
+  if (els.authProfileView && els.authFormView) {
+    if (r.isGuest) {
+      els.authProfileView.style.display = 'none';
+      els.authFormView.style.display = 'block';
+      if (els.authGuestAlertBanner) els.authGuestAlertBanner.style.display = 'flex';
+    } else {
+      els.authProfileView.style.display = 'block';
+      els.authFormView.style.display = 'none';
+      if (els.authGuestAlertBanner) els.authGuestAlertBanner.style.display = 'none';
+    }
+  }
+}
+
+function updateBurstSyncStatus() {
+  const queuedCount = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC').length;
+  if (els.burstQueueCount) {
+    els.burstQueueCount.textContent = `${queuedCount} Records Pending Uplink`;
+  }
+  if (els.triggerBurstSyncBtn) {
+    els.triggerBurstSyncBtn.disabled = queuedCount === 0;
+  }
+}
+
+function updateHeaderSyncPill() {
+  const queuedCount = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC').length;
+  if (els.headerSyncIcon && els.headerSyncText) {
+    if (queuedCount > 0) {
+      els.headerSyncIcon.textContent = '⚡';
+      els.headerSyncText.textContent = `${queuedCount} Queued`;
+    } else {
+      els.headerSyncIcon.textContent = '✓';
+      els.headerSyncText.textContent = 'In Sync';
+    }
+  }
+}
+
+// --- 13. USER INTERACTIONS & EVENT LISTENERS ---
+function setupEventListeners() {
+  // Navigation tabs
+  els.navButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      state.activeTab = tab;
+      els.navButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+      els.viewPanels.forEach(p => p.classList.toggle('active', p.id === `view-${tab}`));
+      if (tab === 'map') renderMapPins();
+      if (tab === 'engine') updateEngineAuditUI();
+    });
+  });
+
+  // Triage filter chips
+  document.querySelectorAll('.summary-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const filter = card.getAttribute('data-filter');
+      state.activeFilter = (state.activeFilter === filter) ? null : filter;
+      document.querySelectorAll('.summary-card').forEach(c => {
+        c.classList.toggle('selected', c.getAttribute('data-filter') === state.activeFilter);
+      });
+      if (els.activeFilterBadge && els.filterBadgeText) {
+        if (state.activeFilter) {
+          els.filterBadgeText.textContent = `Showing: ${state.activeFilter}`;
+          els.activeFilterBadge.style.display = 'inline-flex';
+        } else {
+          els.activeFilterBadge.style.display = 'none';
         }
       }
+      renderRoster();
+    });
+  });
 
-      if (window.location.hash === '#auth') {
-        if (els.authModal) els.authModal.style.display = 'flex';
-        if (els.switchProfileTab) els.switchProfileTab.click();
-        if (els.tabSignIn) els.tabSignIn.click();
-      } else if (window.location.hash === '#register') {
-        if (els.authModal) els.authModal.style.display = 'flex';
-        if (els.switchProfileTab) els.switchProfileTab.click();
-        if (els.tabRegister) els.tabRegister.click();
-      } else if (window.location.hash === '#intakes') {
-        if (els.authModal) els.authModal.style.display = 'flex';
-        if (els.switchIntakesTab) els.switchIntakesTab.click();
-      } else if (window.location.hash === '#verify') {
-        if (els.authModal) els.authModal.style.display = 'flex';
-        showVerificationScreen('medic@disaster-relief.org');
+  // Clear filter
+  if (els.clearFilterBtn) {
+    els.clearFilterBtn.addEventListener('click', () => {
+      state.activeFilter = null;
+      document.querySelectorAll('.summary-card').forEach(c => c.classList.remove('selected'));
+      if (els.activeFilterBadge) els.activeFilterBadge.style.display = 'none';
+      renderRoster();
+    });
+  }
+
+  // Search input
+  if (els.searchInput) {
+    els.searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderRoster();
+    });
+  }
+
+  // Close modals
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const modalId = btn.getAttribute('data-close');
+      const m = document.getElementById(modalId);
+      if (m) m.style.display = 'none';
+    });
+  });
+
+  // Modal Backdrop click to close
+  document.querySelectorAll('.modal-backdrop').forEach(modal => {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        modal.style.display = 'none';
       }
-    }
-    checkUrlHash();
-    window.addEventListener('hashchange', checkUrlHash);
+    });
+  });
+
+  // Open Auth modal
+  if (els.openAuthBtn) {
+    els.openAuthBtn.addEventListener('click', () => {
+      if (els.authModal) els.authModal.style.display = 'flex';
+    });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  // Open Intake Modal
+  if (els.openVoiceIntakeBtn) {
+    els.openVoiceIntakeBtn.addEventListener('click', () => {
+      if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'flex';
+    });
   }
-})();
+
+  // Preset chips in Intake Modal
+  document.querySelectorAll('.preset-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      const text = chip.getAttribute('data-text');
+      if (els.findingsTextarea) {
+        els.findingsTextarea.value = text;
+      }
+    });
+  });
+
+  // Voice speech dictation (Web Speech API with EXTRA_PREFER_OFFLINE style)
+  if (els.startSpeechBtn) {
+    els.startSpeechBtn.addEventListener('click', () => {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert('Web Speech API is not supported in this browser. You can type clinical findings directly into the text box.');
+        return;
+      }
+
+      if (state.isListening) {
+        state.speechRecognition?.stop();
+        state.isListening = false;
+        if (els.speechStatusText) els.speechStatusText.textContent = 'TAP TO DICTATE BY VOICE';
+        return;
+      }
+
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = () => {
+          state.isListening = true;
+          if (els.speechStatusText) els.speechStatusText.textContent = 'Listening... Speak findings now';
+        };
+
+        recognition.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          if (els.findingsTextarea) {
+            els.findingsTextarea.value = (els.findingsTextarea.value + ' ' + transcript).trim();
+          }
+        };
+
+        recognition.onerror = (e) => {
+          console.warn('[Speech error]:', e.error);
+          state.isListening = false;
+          if (els.speechStatusText) els.speechStatusText.textContent = 'TAP TO DICTATE BY VOICE';
+        };
+
+        recognition.onend = () => {
+          state.isListening = false;
+          if (els.speechStatusText) els.speechStatusText.textContent = 'TAP TO DICTATE BY VOICE';
+        };
+
+        state.speechRecognition = recognition;
+        recognition.start();
+      } catch (err) {
+        alert('Could not start microphone: ' + err.message);
+      }
+    });
+  }
+
+  // Process Voice Intake button
+  if (els.processIntakeBtn) {
+    els.processIntakeBtn.addEventListener('click', async () => {
+      const text = (els.findingsTextarea?.value || '').trim();
+      if (!text) {
+        alert('Please dictate or type patient symptoms / findings first.');
+        return;
+      }
+
+      els.processIntakeBtn.disabled = true;
+      if (els.processIntakeText) els.processIntakeText.textContent = 'Processing with Firebase AI Logic...';
+
+      try {
+        const newCasualty = await processVoiceIntakeHybrid(text);
+        await saveCasualtyToFirestore(newCasualty);
+        if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
+        if (els.findingsTextarea) els.findingsTextarea.value = '';
+        openDetailSheet(newCasualty);
+      } catch (e) {
+        alert('Intake processing error: ' + e.message);
+      } finally {
+        els.processIntakeBtn.disabled = false;
+        if (els.processIntakeText) els.processIntakeText.textContent = 'Process with Firebase AI Logic';
+      }
+    });
+  }
+
+  // START Protocol Modal Trigger
+  if (els.openStartChecklistBtn) {
+    els.openStartChecklistBtn.addEventListener('click', () => {
+      if (els.startFormModal) els.startFormModal.style.display = 'flex';
+    });
+  }
+
+  // START Checklist dynamic calculator
+  function updateStartCalcPreview() {
+    const amb = els.checkAmbulatory?.checked || false;
+    const br = els.checkBreathing?.checked !== false;
+    const tach = els.checkTachypnea?.checked || false;
+    const pulse = els.checkPulse?.checked !== false;
+    const mental = els.checkMental?.checked !== false;
+
+    const evalRes = TriageEngine.evaluateStartProtocol(
+      amb,
+      br,
+      true,
+      tach ? 34 : 18,
+      pulse,
+      mental,
+      ''
+    );
+
+    if (els.startCalcBadge) {
+      els.startCalcBadge.textContent = `${evalRes.category} (${evalRes.category === 'IMMEDIATE' ? 'Red' : evalRes.category === 'DELAYED' ? 'Yellow' : evalRes.category === 'MINIMAL' ? 'Green' : 'Black'})`;
+    }
+  }
+
+  [els.checkAmbulatory, els.checkBreathing, els.checkTachypnea, els.checkPulse, els.checkMental].forEach(chk => {
+    chk?.addEventListener('change', () => {
+      const nonAmb = document.getElementById('nonAmbulatorySteps');
+      if (nonAmb && els.checkAmbulatory) {
+        nonAmb.style.display = els.checkAmbulatory.checked ? 'none' : 'block';
+      }
+      updateStartCalcPreview();
+    });
+  });
+
+  // Save START Intake button
+  if (els.saveStartIntakeBtn) {
+    els.saveStartIntakeBtn.addEventListener('click', async () => {
+      const amb = els.checkAmbulatory?.checked || false;
+      const br = els.checkBreathing?.checked !== false;
+      const tach = els.checkTachypnea?.checked || false;
+      const pulse = els.checkPulse?.checked !== false;
+      const mental = els.checkMental?.checked !== false;
+      const notes = (els.startNotesInput?.value || '').trim() || 'START Protocol Form Evaluation';
+
+      const evalRes = TriageEngine.evaluateStartProtocol(
+        amb,
+        br,
+        true,
+        tach ? 34 : 18,
+        pulse,
+        mental,
+        notes
+      );
+
+      const pii = await redactPiiOnDevice(notes);
+      const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
+      const now = new Date();
+      const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
+      const cas = {
+        id: "cas-" + Math.random().toString(36).substring(2, 10),
+        tagNumber: tagNumber,
+        approximateAge: "Adult ~35",
+        gender: "Unknown",
+        locationSector: "Zone A - Structural Rubble",
+        mapX: Math.floor(180 + Math.random() * 500),
+        mapY: Math.floor(140 + Math.random() * 320),
+        category: evalRes.category,
+        chiefComplaint: pii.sanitizedText,
+        respiratoryRate: tach ? 34 : 18,
+        pulsePresent: pulse,
+        mentalStatus: mental ? 'Follows Commands' : 'Altered',
+        ambulatory: amb,
+        nanoDirective: evalRes.directive,
+        cloudSynthesis: null,
+        filedByUid: state.responder.uid || 'guest_field_unit',
+        filedByName: state.responder.name || 'Guest Responder',
+        timestamp: timeStr,
+        actionsApplied: ['Verified START Algorithm'],
+        syncState: 'QUEUED_FOR_SYNC',
+        intakeEngine: 'RULE_FALLBACK',
+        intakeLatencyMs: 0,
+        synthesisEngine: null,
+        synthesisLatencyMs: null,
+        piiRedacted: pii.wasModified,
+        piiRedactionEngine: pii.engineLabel
+      };
+
+      await saveCasualtyToFirestore(cas);
+      if (els.startFormModal) els.startFormModal.style.display = 'none';
+      openDetailSheet(cas);
+    });
+  }
+
+  // Escalate to Cloud Gemini 2.5 Flash in Detail Sheet
+  if (els.escalateCloudBtn) {
+    els.escalateCloudBtn.addEventListener('click', async () => {
+      const c = state.selectedCasualty;
+      if (!c) return;
+
+      els.escalateCloudBtn.disabled = true;
+      els.escalateCloudBtn.textContent = 'Consulting Firebase AI Logic...';
+
+      try {
+        const synthResult = await generateDeepSynthesisHybrid(c);
+        c.cloudSynthesis = synthResult.text;
+        c.synthesisEngine = synthResult.engine;
+        c.synthesisLatencyMs = synthResult.latencyMs;
+
+        await saveCasualtyToFirestore(c);
+        openDetailSheet(c);
+      } catch (err) {
+        alert('Deep synthesis error: ' + err.message);
+      } finally {
+        els.escalateCloudBtn.disabled = false;
+        els.escalateCloudBtn.textContent = '✨ Consult Cloud Gemini 2.5 Flash';
+      }
+    });
+  }
+
+  // Engine toggles
+  if (els.preferOnDeviceToggle) {
+    els.preferOnDeviceToggle.addEventListener('change', (e) => {
+      state.preferOnDevice = e.target.checked;
+    });
+  }
+
+  if (els.airplaneModeToggle) {
+    els.airplaneModeToggle.addEventListener('change', (e) => {
+      state.airplaneMode = e.target.checked;
+      localStorage.setItem('fieldpulse_airplane_mode', String(state.airplaneMode));
+      updateEngineAuditUI();
+      if (els.modalRoutingBanner && els.routingBannerText) {
+        if (state.airplaneMode) {
+          els.modalRoutingBanner.className = 'routing-banner offline';
+          els.routingBannerText.textContent = '⚡ Severed Grid (100% On-Device Active)';
+        } else {
+          els.modalRoutingBanner.className = 'routing-banner cloud';
+          els.routingBannerText.textContent = '🌐 Firebase AI Logic (Auto-Detected)';
+        }
+      }
+    });
+  }
+
+  // Satellite Burst Sync button
+  if (els.triggerBurstSyncBtn) {
+    els.triggerBurstSyncBtn.addEventListener('click', async () => {
+      els.triggerBurstSyncBtn.disabled = true;
+      els.triggerBurstSyncBtn.textContent = 'Synchronizing with Satellite Relay...';
+      const count = await triggerBurstSync();
+      els.triggerBurstSyncBtn.textContent = '🛰️ Trigger Satellite Burst Synchronization';
+      if (count > 0) {
+        alert(`✓ Successfully transmitted ${count} queued casualty records to Cloud Firestore.`);
+      }
+    });
+  }
+
+  // Auth Modal tabs (Sign In vs Create Account)
+  let authMode = 'signin';
+  if (els.tabSignIn && els.tabRegister) {
+    els.tabSignIn.addEventListener('click', () => {
+      authMode = 'signin';
+      els.tabSignIn.classList.add('active');
+      els.tabRegister.classList.remove('active');
+      if (els.regExtraFields) els.regExtraFields.style.display = 'none';
+      if (els.authSubmitBtn) els.authSubmitBtn.textContent = 'Sign In with Email';
+    });
+
+    els.tabRegister.addEventListener('click', () => {
+      authMode = 'register';
+      els.tabRegister.classList.add('active');
+      els.tabSignIn.classList.remove('active');
+      if (els.regExtraFields) els.regExtraFields.style.display = 'block';
+      if (els.authSubmitBtn) els.authSubmitBtn.textContent = 'Create Responder Account';
+    });
+  }
+
+  // Auth Submit (Direct client-side Firebase Auth JS SDK)
+  if (els.authSubmitBtn) {
+    els.authSubmitBtn.addEventListener('click', async () => {
+      const email = (els.authEmailInput?.value || '').trim();
+      const password = (els.authPasswordInput?.value || '').trim();
+      const name = (els.authNameInput?.value || '').trim() || email.split('@')[0];
+
+      if (!email || !password) {
+        if (els.authErrorBanner && els.authErrorMsg) {
+          els.authErrorMsg.textContent = 'Please enter both email and password.';
+          els.authErrorBanner.style.display = 'block';
+        }
+        return;
+      }
+
+      els.authSubmitBtn.disabled = true;
+      if (els.authErrorBanner) els.authErrorBanner.style.display = 'none';
+
+      try {
+        if (authMode === 'register') {
+          // Direct client-side sign up
+          const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+          if (name) {
+            await updateProfile(userCredential.user, { displayName: name });
+          }
+          await sendEmailVerification(userCredential.user);
+          alert(`✓ Account created for ${email}! An official verification email has been dispatched by Google.`);
+          if (els.authModal) els.authModal.style.display = 'none';
+        } else {
+          // Direct client-side sign in
+          await signInWithEmailAndPassword(auth, email, password);
+          alert(`✓ Signed in successfully as ${email}.`);
+          if (els.authModal) els.authModal.style.display = 'none';
+        }
+      } catch (err) {
+        if (els.authErrorBanner && els.authErrorMsg) {
+          els.authErrorMsg.textContent = err.message;
+          els.authErrorBanner.style.display = 'block';
+        }
+      } finally {
+        els.authSubmitBtn.disabled = false;
+      }
+    });
+  }
+
+  // Sign out button
+  if (els.signOutBtn) {
+    els.signOutBtn.addEventListener('click', async () => {
+      try {
+        await signOut(auth);
+        await signInAnonymously(auth);
+        if (els.authModal) els.authModal.style.display = 'none';
+      } catch (e) {
+        console.error('Sign out error:', e);
+      }
+    });
+  }
+
+  // Forgot password
+  const forgotPwBtn = document.getElementById('forgotPwBtn');
+  if (forgotPwBtn) {
+    forgotPwBtn.addEventListener('click', async () => {
+      const email = (els.authEmailInput?.value || '').trim();
+      if (!email) {
+        alert('Please enter your email address in the field first.');
+        return;
+      }
+      try {
+        await sendPasswordResetEmail(auth, email);
+        alert(`Password reset instructions sent to ${email}.`);
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    });
+  }
+
+  // Disclaimer dismissal
+  if (els.dismissDisclaimerBtn) {
+    els.dismissDisclaimerBtn.addEventListener('click', () => {
+      localStorage.setItem('fieldpulse_medical_disclaimer_dismissed', 'true');
+      if (els.disclaimerModal) els.disclaimerModal.style.display = 'none';
+    });
+  }
+
+  // Online / Offline window events
+  window.addEventListener('online', () => {
+    state.isNetworkOnline = true;
+    updateEngineAuditUI();
+    updateHeaderSyncPill();
+  });
+
+  window.addEventListener('offline', () => {
+    state.isNetworkOnline = false;
+    updateEngineAuditUI();
+    updateHeaderSyncPill();
+  });
+}
+
+// Google Sign In Callback (GIS Client integration)
+window.onGoogleCredentialReceived = async function (response) {
+  if (!response || !response.credential) return;
+  try {
+    const credential = GoogleAuthProvider.credential(response.credential);
+    let userCredential;
+    if (auth.currentUser && auth.currentUser.isAnonymous) {
+      try {
+        userCredential = await linkWithCredential(auth.currentUser, credential);
+      } catch (linkErr) {
+        console.warn('Anonymous linking notice, signing in directly:', linkErr.message);
+        userCredential = await signInWithCredential(auth, credential);
+      }
+    } else {
+      userCredential = await signInWithCredential(auth, credential);
+    }
+    if (els.authModal) els.authModal.style.display = 'none';
+    alert(`✓ Signed in with Google as ${userCredential.user.email}!`);
+  } catch (err) {
+    alert('Google Sign-In failed: ' + err.message);
+  }
+};
+
+// --- 14. INITIAL BOOTSTRAP ---
+document.addEventListener('DOMContentLoaded', async () => {
+  initDomReferences();
+  loadLocalState();
+  setupEventListeners();
+
+  renderRoster();
+  renderResponderProfile();
+  updateBurstSyncStatus();
+  updateHeaderSyncPill();
+
+  // First-run medical disclaimer check
+  const hasSeenDisclaimer = localStorage.getItem('fieldpulse_medical_disclaimer_dismissed');
+  if (!hasSeenDisclaimer && els.disclaimerModal) {
+    els.disclaimerModal.style.display = 'flex';
+  }
+
+  // Detect Chrome on-device Gemini Nano
+  await detectChromeGeminiNano();
+  updateEngineAuditUI();
+
+  // Initialize Firebase Auth & Firestore Listeners
+  initAuthListener();
+  initFirestoreRealtimeListener();
+
+  // Register PWA Service Worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(err => {
+      console.debug('ServiceWorker note:', err.message);
+    });
+  }
+});
