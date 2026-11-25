@@ -4,13 +4,83 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
+
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
+
     function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isNonAnonymous() {
       return isSignedIn() &&
-        request.auth.token.email == "oluwhadtosync@gmail.com" &&
-        request.auth.token.email_verified == true;
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isFiler(data) {
+      return isSignedIn() && (
+        ('filedByUid' in data && data.filedByUid == request.auth.uid) ||
+        (!('filedByUid' in data) && 'userId' in data && data.userId == request.auth.uid) ||
+        (!('filedByUid' in data) && 'uid' in data && data.uid == request.auth.uid)
+      );
+    }
+
+    function isValidCasualtyCreate(data) {
+      return isFiler(data)
+        && (!('id' in data) || (data.id is string && data.id.size() <= 128))
+        && (!('tagNumber' in data) || (data.tagNumber is string && data.tagNumber.size() <= 64))
+        && (!('approximateAge' in data) || (data.approximateAge is string && data.approximateAge.size() <= 64))
+        && (!('gender' in data) || (data.gender is string && data.gender.size() <= 32))
+        && (!('locationSector' in data) || (data.locationSector is string && data.locationSector.size() <= 128))
+        && (!('category' in data) || (data.category is string && data.category in ['IMMEDIATE', 'DELAYED', 'MINIMAL', 'EXPECTANT']))
+        && (!('chiefComplaint' in data) || (data.chiefComplaint is string && data.chiefComplaint.size() <= 2000))
+        && (!('respiratoryRate' in data) || (data.respiratoryRate is number && data.respiratoryRate >= 0 && data.respiratoryRate <= 120))
+        && (!('pulsePresent' in data) || data.pulsePresent is bool)
+        && (!('mentalStatus' in data) || (data.mentalStatus is string && data.mentalStatus.size() <= 128))
+        && (!('ambulatory' in data) || data.ambulatory is bool)
+        && (!('nanoDirective' in data) || (data.nanoDirective is string && data.nanoDirective.size() <= 2000))
+        && (!('cloudSynthesis' in data) || data.cloudSynthesis == null || (data.cloudSynthesis is string && data.cloudSynthesis.size() <= 4000))
+        && (!('filedByUid' in data) || (data.filedByUid is string && data.filedByUid.size() <= 128))
+        && (!('filedByName' in data) || (data.filedByName is string && data.filedByName.size() <= 128))
+        && (!('filedByPhone' in data) || data.filedByPhone == null || (data.filedByPhone is string && data.filedByPhone.size() <= 64))
+        && (!('timestamp' in data) || (data.timestamp is string && data.timestamp.size() <= 32))
+        && (!('actionsApplied' in data) || (data.actionsApplied is list && data.actionsApplied.size() <= 25))
+        && (!('intakeEngine' in data) || (data.intakeEngine is string && data.intakeEngine.size() <= 64))
+        && (!('intakeLatencyMs' in data) || data.intakeLatencyMs is number)
+        && (!('synthesisEngine' in data) || data.synthesisEngine == null || (data.synthesisEngine is string && data.synthesisEngine.size() <= 64))
+        && (!('synthesisLatencyMs' in data) || data.synthesisLatencyMs == null || data.synthesisLatencyMs is number)
+        && (!('piiRedacted' in data) || data.piiRedacted is bool)
+        && (!('piiRedactionEngine' in data) || data.piiRedactionEngine == null || (data.piiRedactionEngine is string && data.piiRedactionEngine.size() <= 128))
+        && (!('needsConfirmation' in data) || data.needsConfirmation is bool);
+    }
+
+    function isValidCasualtyUpdate(incoming, existing) {
+      return (isAdmin() || (isFiler(existing) && (!('filedByUid' in incoming) || incoming.filedByUid == existing.filedByUid)))
+        && (!('id' in incoming) || (incoming.id is string && incoming.id.size() <= 128))
+        && (!('tagNumber' in incoming) || (incoming.tagNumber is string && incoming.tagNumber.size() <= 64))
+        && (!('approximateAge' in incoming) || (incoming.approximateAge is string && incoming.approximateAge.size() <= 64))
+        && (!('gender' in incoming) || (incoming.gender is string && incoming.gender.size() <= 32))
+        && (!('locationSector' in incoming) || (incoming.locationSector is string && incoming.locationSector.size() <= 128))
+        && (!('category' in incoming) || (incoming.category is string && incoming.category in ['IMMEDIATE', 'DELAYED', 'MINIMAL', 'EXPECTANT']))
+        && (!('chiefComplaint' in incoming) || (incoming.chiefComplaint is string && incoming.chiefComplaint.size() <= 2000))
+        && (!('respiratoryRate' in incoming) || (incoming.respiratoryRate is number && incoming.respiratoryRate >= 0 && incoming.respiratoryRate <= 120))
+        && (!('pulsePresent' in incoming) || incoming.pulsePresent is bool)
+        && (!('mentalStatus' in incoming) || (incoming.mentalStatus is string && incoming.mentalStatus.size() <= 128))
+        && (!('ambulatory' in incoming) || incoming.ambulatory is bool)
+        && (!('nanoDirective' in incoming) || (incoming.nanoDirective is string && incoming.nanoDirective.size() <= 2000))
+        && (!('cloudSynthesis' in incoming) || incoming.cloudSynthesis == null || (incoming.cloudSynthesis is string && incoming.cloudSynthesis.size() <= 4000))
+        && (!('filedByName' in incoming) || (incoming.filedByName is string && incoming.filedByName.size() <= 128))
+        && (!('filedByPhone' in incoming) || incoming.filedByPhone == null || (incoming.filedByPhone is string && incoming.filedByPhone.size() <= 64))
+        && (!('timestamp' in incoming) || (incoming.timestamp is string && incoming.timestamp.size() <= 32))
+        && (!('actionsApplied' in incoming) || (incoming.actionsApplied is list && incoming.actionsApplied.size() <= 25))
+        && (!('intakeEngine' in incoming) || (incoming.intakeEngine is string && incoming.intakeEngine.size() <= 64))
+        && (!('intakeLatencyMs' in incoming) || incoming.intakeLatencyMs is number)
+        && (!('synthesisEngine' in incoming) || incoming.synthesisEngine == null || (incoming.synthesisEngine is string && incoming.synthesisEngine.size() <= 64))
+        && (!('synthesisLatencyMs' in incoming) || incoming.synthesisLatencyMs == null || incoming.synthesisLatencyMs is number)
+        && (!('piiRedacted' in incoming) || incoming.piiRedacted is bool)
+        && (!('piiRedactionEngine' in incoming) || incoming.piiRedactionEngine == null || (incoming.piiRedactionEngine is string && incoming.piiRedactionEngine.size() <= 128))
+        && (!('needsConfirmation' in incoming) || incoming.needsConfirmation is bool);
     }
 
     match /users/{userId} {
@@ -18,9 +88,16 @@ service cloud.firestore {
     }
 
     match /casualties/{casualtyId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
+      // Read: by the filer, by non-anonymous responders, or by admin
+      allow read: if isFiler(resource.data) || isNonAnonymous() || isAdmin();
+
+      // Create: only if filedByUid == auth.uid with valid types and limits
+      allow create: if isValidCasualtyCreate(request.resource.data);
+
+      // Update: filer or admin with valid types and limits
+      allow update: if isValidCasualtyUpdate(request.resource.data, resource.data);
+
+      // Delete: admin only
       allow delete: if isAdmin();
     }
   }

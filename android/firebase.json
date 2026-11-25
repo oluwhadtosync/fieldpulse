@@ -1,0 +1,17 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "anonymous": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "FieldPulse AI",
+        "authorizedRedirectUris": [
+          "https:\/\/fieldpulse-093d.firebaseapp.com\/__\/auth\/handler"
+        ]
+      }
+    }
+  }
+}

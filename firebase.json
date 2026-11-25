@@ -8,7 +8,6 @@
       "anonymous": true,
       "googleSignIn": {
         "oAuthBrandDisplayName": "FieldPulse AI",
-        "supportEmail": "oluwhadtosync@gmail.com",
         "authorizedRedirectUris": [
           "https:\/\/fieldpulse-093d.firebaseapp.com\/__\/auth\/handler"
         ]

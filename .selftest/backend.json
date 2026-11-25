@@ -1,5 +1,5 @@
 {
- "at": 1795005872869,
+ "at": 1795631502252,
  "kind": "database",
  "live": null,
  "quick": true,
@@ -54,7 +54,7 @@
        "write": false
       },
       "members": {
-       "write": true
+       "write": false
       }
      }
     ]
