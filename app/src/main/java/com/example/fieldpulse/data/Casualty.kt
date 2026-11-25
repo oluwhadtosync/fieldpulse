@@ -45,6 +45,12 @@ enum class SyncState {
     SYNCED_TO_CLOUD
 }
 
+enum class InferenceEngineType(val label: String, val badgeText: String) {
+    ON_DEVICE_NANO("Gemini Nano (On-Device)", "ON-DEVICE NANO"),
+    CLOUD_GEMINI("Gemini Flash (Cloud)", "CLOUD GEMINI"),
+    RULE_FALLBACK("Rule-based fallback (no AI)", "RULE FALLBACK (NO AI)")
+}
+
 data class Casualty(
     val id: String,
     val tagNumber: String,
@@ -64,7 +70,13 @@ data class Casualty(
     val filedByPhone: String? = null,
     val timestamp: String,
     val actionsApplied: List<String> = emptyList(),
-    val syncState: SyncState = SyncState.QUEUED_FOR_SYNC
+    val syncState: SyncState = SyncState.QUEUED_FOR_SYNC,
+    val intakeEngine: InferenceEngineType = InferenceEngineType.RULE_FALLBACK,
+    val intakeLatencyMs: Long = 0L,
+    val synthesisEngine: InferenceEngineType? = null,
+    val synthesisLatencyMs: Long? = null,
+    val piiRedacted: Boolean = false,
+    val piiRedactionEngine: String? = null
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
@@ -85,23 +97,39 @@ data class Casualty(
         "filedByPhone" to filedByPhone,
         "timestamp" to timestamp,
         "actionsApplied" to actionsApplied,
+        "intakeEngine" to intakeEngine.name,
+        "intakeLatencyMs" to intakeLatencyMs,
+        "synthesisEngine" to synthesisEngine?.name,
+        "synthesisLatencyMs" to synthesisLatencyMs,
+        "piiRedacted" to piiRedacted,
+        "piiRedactionEngine" to piiRedactionEngine,
         "updatedAt" to System.currentTimeMillis()
     )
 
     companion object {
-        fun fromMap(id: String, map: Map<String, Any?>): Casualty {
+        fun fromMap(
+            id: String,
+            map: Map<String, Any?>,
+            hasPendingWrites: Boolean = false
+        ): Casualty {
             val catName = map["category"] as? String ?: "DELAYED"
             val category = try {
                 TriageCategory.valueOf(catName)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 TriageCategory.DELAYED
+            }
+            val intakeEngine = (map["intakeEngine"] as? String)?.let {
+                runCatching { InferenceEngineType.valueOf(it) }.getOrNull()
+            } ?: InferenceEngineType.RULE_FALLBACK
+            val synthesisEngine = (map["synthesisEngine"] as? String)?.let {
+                runCatching { InferenceEngineType.valueOf(it) }.getOrNull()
             }
             return Casualty(
                 id = id,
-                tagNumber = map["tagNumber"] as? String ?: "FP-0000",
+                tagNumber = map["tagNumber"] as? String ?: "FP-000000",
                 approximateAge = map["approximateAge"] as? String ?: "Adult",
                 gender = map["gender"] as? String ?: "Unknown",
-                locationSector = map["locationSector"] as? String ?: "Sector 04",
+                locationSector = map["locationSector"] as? String ?: "Unspecified Sector",
                 category = category,
                 chiefComplaint = map["chiefComplaint"] as? String ?: "",
                 respiratoryRate = (map["respiratoryRate"] as? Number)?.toInt() ?: 18,
@@ -115,7 +143,13 @@ data class Casualty(
                 filedByPhone = map["filedByPhone"] as? String,
                 timestamp = map["timestamp"] as? String ?: "",
                 actionsApplied = (map["actionsApplied"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList(),
-                syncState = SyncState.SYNCED_TO_CLOUD
+                syncState = if (hasPendingWrites) SyncState.QUEUED_FOR_SYNC else SyncState.SYNCED_TO_CLOUD,
+                intakeEngine = intakeEngine,
+                intakeLatencyMs = (map["intakeLatencyMs"] as? Number)?.toLong() ?: 0L,
+                synthesisEngine = synthesisEngine,
+                synthesisLatencyMs = (map["synthesisLatencyMs"] as? Number)?.toLong(),
+                piiRedacted = map["piiRedacted"] as? Boolean ?: false,
+                piiRedactionEngine = map["piiRedactionEngine"] as? String
             )
         }
     }

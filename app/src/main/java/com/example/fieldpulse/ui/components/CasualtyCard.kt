@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fieldpulse.data.Casualty
+import com.example.fieldpulse.data.InferenceEngineType
 import com.example.fieldpulse.data.SyncState
 import com.example.fieldpulse.ui.theme.*
 
@@ -102,6 +103,52 @@ fun CasualtyCard(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        // Intake Engine & PII Badges
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val (engineBg, engineBorder, engineColor) = when (casualty.intakeEngine) {
+                InferenceEngineType.ON_DEVICE_NANO -> Triple(Color(0xFFE0F2FE), Color(0xFF7DD3FC), Color(0xFF0369A1))
+                InferenceEngineType.CLOUD_GEMINI -> Triple(Color(0xFFF3E8FF), Color(0xFFD8B4FE), Color(0xFF6B21A8))
+                InferenceEngineType.RULE_FALLBACK -> Triple(Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF475569))
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(engineBg)
+                    .border(1.dp, engineBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "${casualty.intakeEngine.badgeText}${if (casualty.intakeLatencyMs > 0) " • ${casualty.intakeLatencyMs}ms" else ""}",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = engineColor
+                )
+            }
+
+            if (casualty.piiRedacted) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFFECFDF5))
+                        .border(1.dp, Color(0xFFA7F3D0), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "🛡️ PII REDACTED",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF065F46)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         // Clinical Complaint
         Text(
             text = casualty.chiefComplaint,
@@ -113,7 +160,14 @@ fun CasualtyCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Nano AI Clinical Protocol Directive
+        // Clinical Protocol Directive
+        val directiveTitle = when (casualty.intakeEngine) {
+            InferenceEngineType.ON_DEVICE_NANO -> "NANO PROTOCOL DIRECTIVE"
+            InferenceEngineType.RULE_FALLBACK -> "RULE-BASED PROTOCOL"
+            InferenceEngineType.CLOUD_GEMINI -> "AI PROTOCOL DIRECTIVE"
+        }
+        val directiveLatency = if (casualty.intakeLatencyMs > 0) "${casualty.intakeLatencyMs}ms" else "0ms Offline"
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -128,14 +182,14 @@ fun CasualtyCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "NANO DIRECTIVE",
+                        text = directiveTitle,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
                         color = MedicalPrimaryDark,
                         letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = "0ms Offline",
+                        text = directiveLatency,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0369A1)
@@ -154,6 +208,9 @@ fun CasualtyCard(
 
         if (casualty.cloudSynthesis != null) {
             Spacer(modifier = Modifier.height(8.dp))
+            val synthEngineText = casualty.synthesisEngine?.badgeText ?: "CLOUD GEMINI"
+            val synthLatencyText = if (casualty.synthesisLatencyMs != null && casualty.synthesisLatencyMs > 0) " • ${casualty.synthesisLatencyMs}ms" else ""
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -169,7 +226,7 @@ fun CasualtyCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "✨ CLOUD GEMINI 2.5 FLASH",
+                            text = "✨ $synthEngineText$synthLatencyText",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             color = Color(0xFF7E22CE),

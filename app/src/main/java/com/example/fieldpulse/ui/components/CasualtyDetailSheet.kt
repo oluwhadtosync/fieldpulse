@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.fieldpulse.data.Casualty
-import com.example.fieldpulse.data.CloudGeminiManager
+import com.example.fieldpulse.data.HybridTriageAI
+import com.example.fieldpulse.data.InferenceEngineType
 import com.example.fieldpulse.data.SyncState
 import com.example.fieldpulse.ui.theme.*
 import kotlinx.coroutines.launch
@@ -26,12 +27,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun CasualtyDetailSheet(
     casualty: Casualty,
+    isOffline: Boolean = false,
+    hybridTriageAI: HybridTriageAI = HybridTriageAI.shared,
     onDismiss: () -> Unit,
     onUpdateActions: (List<String>) -> Unit,
-    onUpdateCloudSynthesis: (String) -> Unit = {}
+    onUpdateCloudSynthesis: (String, InferenceEngineType, Long) -> Unit = { _, _, _ -> }
 ) {
     var actions by remember { mutableStateOf(casualty.actionsApplied.toMutableList()) }
     var currentCloudSynthesis by remember { mutableStateOf(casualty.cloudSynthesis) }
+    var currentSynthesisEngine by remember { mutableStateOf(casualty.synthesisEngine) }
+    var currentSynthesisLatencyMs by remember { mutableStateOf(casualty.synthesisLatencyMs) }
     var isGeneratingCloud by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -185,7 +190,12 @@ fun CasualtyDetailSheet(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // AI Clinical Protocol (On-Device)
+                    // Intake Protocol Directive (honestly labeled by actual engine + latency)
+                    val intakeHeader = when (casualty.intakeEngine) {
+                        InferenceEngineType.ON_DEVICE_NANO -> "ON-DEVICE GEMINI NANO + START"
+                        InferenceEngineType.CLOUD_GEMINI -> "CLOUD GEMINI EXTRACT + START"
+                        InferenceEngineType.RULE_FALLBACK -> "RULE-BASED FALLBACK (NO AI) + START"
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -195,12 +205,25 @@ fun CasualtyDetailSheet(
                             .padding(12.dp)
                     ) {
                         Column {
-                            Text(
-                                text = "ON-DEVICE GEMINI NANO DIRECTIVE",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                color = MedicalPrimaryDark
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = intakeHeader,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = MedicalPrimaryDark,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "${casualty.intakeLatencyMs}ms",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0369A1)
+                                )
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = casualty.nanoDirective,
@@ -212,8 +235,25 @@ fun CasualtyDetailSheet(
                         }
                     }
 
-                    // Cloud Gemini 2.5 Flash Synthesis Section
+                    // Hybrid Clinical Synthesis Section (Cloud-first when online, On-device ONLY when offline/severed grid)
                     Spacer(modifier = Modifier.height(14.dp))
+                    val synthEngineLabel = when (currentSynthesisEngine) {
+                        InferenceEngineType.CLOUD_GEMINI -> "CLOUD GEMINI 2.5 FLASH"
+                        InferenceEngineType.ON_DEVICE_NANO -> "GEMINI NANO (ON-DEVICE)"
+                        InferenceEngineType.RULE_FALLBACK -> "RULE-BASED FALLBACK (NO AI)"
+                        null -> if (isOffline) "OFFLINE TRIAGE SYNTHESIS" else "HYBRID GEMINI SYNTHESIS"
+                    }
+                    val synthBadgeLabel = buildString {
+                        append(
+                            when (currentSynthesisEngine) {
+                                InferenceEngineType.CLOUD_GEMINI -> "FIREBASE AI CLOUD"
+                                InferenceEngineType.ON_DEVICE_NANO -> "ON-DEVICE NANO"
+                                InferenceEngineType.RULE_FALLBACK -> "NO AI FALLBACK"
+                                null -> if (isOffline) "SEVERED GRID" else "PREFER IN CLOUD"
+                            }
+                        )
+                        currentSynthesisLatencyMs?.let { append(" • ${it}ms") }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -229,7 +269,7 @@ fun CasualtyDetailSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "CLOUD GEMINI 2.5 FLASH",
+                                    text = synthEngineLabel,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
                                     color = Color(0xFF7E22CE),
@@ -246,7 +286,7 @@ fun CasualtyDetailSheet(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "VERTEX AI CLOUD",
+                                        text = synthBadgeLabel,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Black,
                                         color = Color(0xFF6B21A8),
@@ -266,15 +306,20 @@ fun CasualtyDetailSheet(
                                     lineHeight = 17.sp,
                                     fontWeight = FontWeight.Medium
                                 )
-                                if (currentCloudSynthesis!!.contains("[OFFLINE CACHE")) {
+                                if (currentSynthesisEngine == InferenceEngineType.RULE_FALLBACK ||
+                                    currentCloudSynthesis!!.contains("[OFFLINE") ||
+                                    currentCloudSynthesis!!.contains("[RULE-BASED FALLBACK")
+                                ) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Button(
                                         onClick = {
                                             isGeneratingCloud = true
                                             scope.launch {
-                                                val synthesis = CloudGeminiManager.generateDeepClinicalSynthesis(casualty)
-                                                currentCloudSynthesis = synthesis
-                                                onUpdateCloudSynthesis(synthesis)
+                                                val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
+                                                currentCloudSynthesis = result.text
+                                                currentSynthesisEngine = result.engine
+                                                currentSynthesisLatencyMs = result.latencyMs
+                                                onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
                                                 isGeneratingCloud = false
                                             }
                                         },
@@ -293,13 +338,13 @@ fun CasualtyDetailSheet(
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                text = "Fetching Live Vertex AI...",
+                                                text = if (isOffline) "Running On-Device Synthesis..." else "Fetching Firebase AI...",
                                                 fontSize = 11.sp,
                                                 color = Color.White
                                             )
                                         } else {
                                             Text(
-                                                text = "✨ Retry Live Cloud Synthesis",
+                                                text = if (isOffline) "⚡ Retry On-Device Synthesis" else "✨ Retry Hybrid AI Synthesis",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White
@@ -309,7 +354,11 @@ fun CasualtyDetailSheet(
                                 }
                             } else {
                                 Text(
-                                    text = "Escalate this casualty to Cloud Gemini for deep surgical trauma protocol, fluid resuscitation (TXA), and trauma level dispatch coordination.",
+                                    text = if (isOffline) {
+                                        "Offline / Severed Grid active: cloud calls are blocked. Runs on-device Gemini Nano if supported, or deterministic clinical summary."
+                                    } else {
+                                        "Runs PII-redacted trauma synthesis via Firebase AI Logic (PREFER_IN_CLOUD with automatic on-device Nano fallback)."
+                                    },
                                     fontSize = 11.sp,
                                     color = Color(0xFF6B21A8),
                                     lineHeight = 15.sp
@@ -320,9 +369,11 @@ fun CasualtyDetailSheet(
                                     onClick = {
                                         isGeneratingCloud = true
                                         scope.launch {
-                                            val synthesis = CloudGeminiManager.generateDeepClinicalSynthesis(casualty)
-                                            currentCloudSynthesis = synthesis
-                                            onUpdateCloudSynthesis(synthesis)
+                                            val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
+                                            currentCloudSynthesis = result.text
+                                            currentSynthesisEngine = result.engine
+                                            currentSynthesisLatencyMs = result.latencyMs
+                                            onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
                                             isGeneratingCloud = false
                                         }
                                     },
@@ -340,9 +391,17 @@ fun CasualtyDetailSheet(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text("Consulting Gemini 2.5 Flash...", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (isOffline) "Running On-Device Nano..." else "Consulting Firebase AI...",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     } else {
-                                        Text("✨ Generate Cloud Gemini Synthesis", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = if (isOffline) "⚡ Generate On-Device Synthesis" else "✨ Generate Hybrid AI Synthesis",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
                             }

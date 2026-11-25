@@ -2,14 +2,13 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 // Apply Google Services only when google-services.json is present
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
-val secretsFile = file("/root/.secrets/GEMINI_API_KEY")
-val geminiKey = if (secretsFile.exists()) secretsFile.readText().trim() else "NONE"
 
 android {
     namespace = "com.example.fieldpulse"
@@ -22,7 +21,6 @@ android {
         versionCode = 2
         versionName = "1.0.1"
         manifestPlaceholders["appLabel"] = "FieldPulse AI"
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
     }
     buildTypes {
         // Previews (the app's View button) install beside the final app,
@@ -44,10 +42,24 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf("-Xskip-metadata-version-check")
+    }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+configurations.all {
+    resolutionStrategy {
+        force(
+            "org.jetbrains.kotlin:kotlin-stdlib:2.2.20",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.20",
+            "org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.20",
+            "org.jetbrains.kotlin:kotlin-stdlib-common:2.2.20"
+        )
     }
 }
 dependencies {
@@ -60,11 +72,15 @@ dependencies {
     // Lets View show one screen on its own (debug builds only).
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Firebase & Google Sign-In
-    implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
+    // Firebase BoM, AI Logic (Hybrid On-Device + Cloud), App Check, Auth, Firestore
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
-    implementation("com.google.firebase:firebase-vertexai")
+    implementation("com.google.firebase:firebase-ai")
+    implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

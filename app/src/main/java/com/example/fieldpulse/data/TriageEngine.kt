@@ -8,7 +8,15 @@ import java.util.UUID
 object TriageEngine {
 
     /**
-     * Standard clinical START Triage protocol executed locally on-device.
+     * Generates a collision-safe triage tag ID using UUID randomness.
+     */
+    fun generateTagNumber(): String {
+        val hex = UUID.randomUUID().toString().replace("-", "").take(6).uppercase(Locale.ROOT)
+        return "FP-$hex"
+    }
+
+    /**
+     * Standard clinical START Triage protocol executed deterministically on-device.
      */
     fun evaluateStartProtocol(
         ambulatory: Boolean,
@@ -41,13 +49,13 @@ object TriageEngine {
         }
 
         if (respiratoryRate > 30 || respiratoryRate < 10) {
-            val directive = "Tachypnea (RR: $respiratoryRate). Check for tension pneumothorax or flail chest. Immediate needle decompression if indicated. Urgent Medevac."
+            val directive = "Abnormal RR ($respiratoryRate/min). Check for tension pneumothorax or airway compromise. Immediate intervention & Urgent Medevac."
             return Pair(TriageCategory.IMMEDIATE, directive)
         }
 
         // 3. Perfusion check
         if (!radialPulsePresent) {
-            val directive = "Absent radial pulse (hypoperfusion/shock). Apply CAT tourniquet or direct pressure immediately. Establish large-bore IV access. Trendelenburg position."
+            val directive = "Absent radial pulse (hypoperfusion/shock). Apply CAT tourniquet or direct pressure immediately. Establish large-bore IV access. Shock position."
             return Pair(TriageCategory.IMMEDIATE, directive)
         }
 
@@ -63,42 +71,130 @@ object TriageEngine {
     }
 
     /**
-     * Simulates Gemini Nano Natural Language Triage Intake on-device (zero latency, offline).
+     * Extracts patient age while ignoring vitals (RR, HR, BP, SpO2, GCS) and measurements.
      */
-    fun parseVoiceDictation(dictation: String): Casualty {
-        val lower = dictation.lowercase(Locale.ROOT)
-        val tagNumber = "FP-" + (1000..9999).random()
-        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-
-        // 1. Demographics Extraction
-        val ageMatch = Regex("""(?:~|age\s*|aged\s*|\b)(\d{1,2})\s*(?:yo|y/o|yr|yrs|years?\s*old)?\b""", RegexOption.IGNORE_CASE).find(dictation)
-        val ageNum = ageMatch?.groupValues?.get(1)?.toIntOrNull()
-
-        val age = when {
-            ageNum != null -> {
-                when {
-                    ageNum < 13 -> "Child ~$ageNum"
-                    ageNum < 20 -> "Teen ~$ageNum"
-                    ageNum >= 65 -> "Senior ~$ageNum"
-                    else -> "Adult ~$ageNum"
+    fun extractAge(text: String): String {
+        val explicitPatterns = listOf(
+            Regex("""(?:~|\bage[d]?\s*[:=]?\s*)(\d{1,3})\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(\d{1,3})\s*(?:-?\s*)?(?:yo|y/o|yr|yrs|years?\s*old)\b""", RegexOption.IGNORE_CASE),
+            Regex("""\b(?:male|female|man|woman|boy|girl|patient|child|teen)\s*,?\s*~?(\d{1,2})\b""", RegexOption.IGNORE_CASE)
+        )
+        for (pattern in explicitPatterns) {
+            val match = pattern.find(text)
+            val num = match?.groupValues?.get(1)?.toIntOrNull()
+            if (num != null && num in 0..115) {
+                return when {
+                    num < 13 -> "Child ~$num"
+                    num < 20 -> "Teen ~$num"
+                    num >= 65 -> "Senior ~$num"
+                    else -> "Adult ~$num"
                 }
             }
-            lower.contains("child") || lower.contains("kid") || lower.contains("pediatric") || lower.contains("infant") || lower.contains("baby") -> "Child ~8"
-            lower.contains("elderly") || lower.contains("senior") || lower.contains("geriatric") -> "Elderly ~72"
-            lower.contains("teen") || lower.contains("adolescent") -> "Teen ~16"
-            else -> "Adult ~35"
         }
 
-        val gender = if (Regex("""\b(female|woman|girl|lady)\b""", RegexOption.IGNORE_CASE).containsMatchIn(dictation)) {
-            "Female"
-        } else {
-            "Male"
+        val lower = text.lowercase(Locale.ROOT)
+        return when {
+            Regex("""\b(child|kid|pediatric|infant|baby|toddler)\b""").containsMatchIn(lower) -> "Child"
+            Regex("""\b(elderly|senior|geriatric)\b""").containsMatchIn(lower) -> "Elderly"
+            Regex("""\b(teen|teenager|adolescent)\b""").containsMatchIn(lower) -> "Teen"
+            else -> "Adult"
         }
+    }
 
-        // 2. Clinical Symptom & Condition Matching
-        val isAmbulatory = lower.contains("walking") || lower.contains("ambulatory") || lower.contains("walking wounded") || lower.contains("minor abrasion")
+    /**
+     * Extracts gender cleanly; returns "Unknown" rather than assuming Male.
+     */
+    fun extractGender(text: String): String {
+        return when {
+            Regex("""\b(female|woman|girl|lady)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Female"
+            Regex("""\b(male|man|boy|gentleman)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "Male"
+            else -> "Unknown"
+        }
+    }
 
-        // Apnea & START step 2 checks
+    /**
+     * Extracts numeric respiratory rate if stated (e.g. "RR 30", "RR: 34", "resp 22"), else null.
+     */
+    fun extractRespiratoryRate(text: String): Int? {
+        val rrMatch = Regex(
+            """\b(?:rr|resp(?:iratory)?\s*(?:rate)?)\s*[:=]?\s*(\d{1,3})\b""",
+            RegexOption.IGNORE_CASE
+        ).find(text)
+        return rrMatch?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..120 }
+    }
+
+    /**
+     * Extracts sector/zone only when present in text; avoids hard-coding a single sector.
+     */
+    fun extractLocationSector(text: String): String {
+        val zoneMatch = Regex("""\b(Zone\s+[A-Z0-9]+(?:\s*[-–]\s*[A-Za-z0-9 ]{2,24})?)""", RegexOption.IGNORE_CASE).find(text)
+        if (zoneMatch != null) return zoneMatch.groupValues[1].trim()
+
+        val sectorMatch = Regex("""\b(Sector\s+[A-Z0-9-]+)""", RegexOption.IGNORE_CASE).find(text)
+        if (sectorMatch != null) return sectorMatch.groupValues[1].trim()
+
+        return "Unspecified Sector"
+    }
+
+    /**
+     * Deterministic regex PII redactor used when on-device Gemini Nano is unavailable
+     * or as defense-in-depth before cloud sync.
+     */
+    fun redactPiiRegex(text: String): String {
+        var sanitized = text
+        // Emails
+        sanitized = sanitized.replace(
+            Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"""),
+            "[REDACTED_EMAIL]"
+        )
+        // SSNs (XXX-XX-XXXX)
+        sanitized = sanitized.replace(
+            Regex("""\b\d{3}-\d{2}-\d{4}\b"""),
+            "[REDACTED_ID]"
+        )
+        // Phone numbers (international or local >= 7 digits with separators)
+        sanitized = sanitized.replace(
+            Regex("""(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b"""),
+            "[REDACTED_PHONE]"
+        )
+        sanitized = sanitized.replace(
+            Regex("""\b\d{3}[-.\s]\d{4}\b"""),
+            "[REDACTED_PHONE]"
+        )
+        // Explicit labeled IDs or badges
+        sanitized = sanitized.replace(
+            Regex("""\b(?:id|ssn|passport|license|badge|dob|phone|tel|contact)\s*[:#]?\s*[A-Za-z0-9-]{4,}\b""", RegexOption.IGNORE_CASE),
+            "[REDACTED_ID]"
+        )
+        // Explicit labeled names or titled names (Mr./Mrs./Ms./Dr. First Last)
+        sanitized = sanitized.replace(
+            Regex("""\b(?:patient\s+name|name|pt)\s*[:=]\s*[A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2}""", RegexOption.IGNORE_CASE),
+            "Patient [REDACTED_NAME]"
+        )
+        sanitized = sanitized.replace(
+            Regex("""\b(?:Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.?)\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b"""),
+            "[REDACTED_NAME]"
+        )
+        return sanitized
+    }
+
+    /**
+     * Last-resort rule-based fallback when Gemini Nano and Cloud Gemini are both unavailable.
+     * Feeds parsed attributes through the deterministic START protocol.
+     */
+    fun parseVoiceDictation(dictation: String, locationSectorOverride: String? = null): Casualty {
+        val startNs = System.nanoTime()
+        val lower = dictation.lowercase(Locale.ROOT)
+        val tagNumber = generateTagNumber()
+        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        val age = extractAge(dictation)
+        val gender = extractGender(dictation)
+        val parsedRr = extractRespiratoryRate(dictation)
+        val sector = locationSectorOverride?.takeIf { it.isNotBlank() } ?: extractLocationSector(dictation)
+
+        val isAmbulatory = Regex("""\b(walking|ambulatory|walking wounded|walks on own)\b""").containsMatchIn(lower)
+
         val isApneaPostAirway = lower.contains("apnea after jaw-thrust") ||
                 lower.contains("apnea post jaw-thrust") ||
                 lower.contains("apnea after jaw thrust") ||
@@ -123,137 +219,78 @@ object TriageEngine {
                 lower.contains("fatal") ||
                 lower.contains("unsalvageable")
 
-        val isThoracicEmergency = lower.contains("blunt chest trauma") ||
-                lower.contains("chest trauma") ||
-                lower.contains("flail chest") ||
-                lower.contains("tension pneumothorax") ||
-                lower.contains("pneumothorax") ||
-                lower.contains("sucking chest") ||
-                lower.contains("hemothorax") ||
-                lower.contains("cyanotic") ||
-                lower.contains("cyanosis") ||
-                lower.contains("stridor") ||
-                lower.contains("tracheal deviation")
-
-        val isArterial = lower.contains("arterial") ||
-                lower.contains("severe bleed") ||
-                lower.contains("hemorrhage") ||
-                lower.contains("tourniquet") ||
-                lower.contains("massive bleed") ||
-                lower.contains("amputation")
+        val hasAbsentPulse = lower.contains("no pulse") ||
+                lower.contains("pulseless") ||
+                lower.contains("absent pulse") ||
+                lower.contains("absent radial pulse")
 
         val isUnconscious = lower.contains("unconscious") ||
                 lower.contains("unresponsive") ||
                 lower.contains("coma") ||
-                lower.contains("gcs < 8")
+                lower.contains("disoriented") ||
+                lower.contains("confused") ||
+                lower.contains("lethargic") ||
+                lower.contains("altered") ||
+                lower.contains("not following commands")
 
-        val isFracture = lower.contains("fracture") ||
-                lower.contains("broken") ||
-                lower.contains("splint") ||
-                lower.contains("dislocation")
-
-        val isTachypneic = lower.contains("breathing fast") ||
-                lower.contains("rr 3") ||
-                lower.contains("rr 4") ||
+        val hasTachypneaKeyword = lower.contains("breathing fast") ||
                 lower.contains("gasping") ||
                 lower.contains("tachypnea") ||
                 lower.contains("dyspnea")
 
-        val isShock = lower.contains("hypotension") ||
-                lower.contains("pale") ||
-                lower.contains("clammy") ||
-                lower.contains("weak pulse") ||
-                lower.contains("no pulse") ||
-                lower.contains("pulseless")
-
-        val category: TriageCategory
-        val directive: String
-        val rr: Int
-        val pulse: Boolean
-        val mentalStatus: String
-
-        when {
-            isDeceased -> {
-                category = TriageCategory.EXPECTANT
-                rr = 0
-                pulse = false
-                mentalStatus = "Apneic / Unresponsive"
-                directive = "No spontaneous respirations after airway positioning (apneic post jaw-thrust). Category EXPECTANT (Black) per disaster START protocol. Re-assess if field triage resources expand."
-            }
-            isAirwayRestored -> {
-                category = TriageCategory.IMMEDIATE
-                rr = 28
-                pulse = true
-                mentalStatus = "Altered / Hypoxic"
-                directive = "Spontaneous respirations restored following airway positioning. Insert NPA/OPA immediately. High-flow O2 via non-rebreather. Medevac Priority 1."
-            }
-            isThoracicEmergency -> {
-                category = TriageCategory.IMMEDIATE
-                rr = 34
-                pulse = true
-                mentalStatus = if (lower.contains("unconscious") || lower.contains("unresponsive")) "Unresponsive" else "Confused / Hypoxic"
-                directive = "Severe thoracic injury / central cyanosis. Immediate high-flow O2. Inspect for tension pneumothorax or flail segment. Needle chest decompression if indicated. Urgent Air Evac Priority 1."
-            }
-            isUnconscious && isShock -> {
-                category = TriageCategory.IMMEDIATE
-                rr = 8
-                pulse = false
-                mentalStatus = "Unresponsive"
-                directive = "Critical Hypoxia/Impending Arrest. Rapid BVM ventilation with 100% O2. Check carotid pulse. Large-bore IV access. Medevac Priority 1."
-            }
-            isArterial -> {
-                category = TriageCategory.IMMEDIATE
-                rr = 26
-                pulse = !lower.contains("no pulse")
-                mentalStatus = "Confused / Lethargic"
-                directive = "Massive hemorrhage. Apply CAT tourniquet 5-7cm proximal to bleed. Administer TXA 1g IV within 3 hours. Rapid hypovolemic shock resuscitation. Priority 1 Medevac."
-            }
-            isTachypneic || isUnconscious -> {
-                category = TriageCategory.IMMEDIATE
-                rr = if (isTachypneic) 36 else 10
-                pulse = true
-                mentalStatus = if (isUnconscious) "Unresponsive" else "Altered / Tachypneic"
-                directive = "Severe respiratory distress (RR > 30/min). Position of comfort, high-flow oxygenation, rapid transport staging. Medevac Priority 1."
-            }
-            isFracture -> {
-                category = TriageCategory.DELAYED
-                rr = 20
-                pulse = true
-                mentalStatus = "Alert & Oriented"
-                directive = "Immobilize limb with rigid splint. Verify distal pulse before and after splinting. Administer field analgesia per protocol."
-            }
-            isAmbulatory -> {
-                category = TriageCategory.MINIMAL
-                rr = 16
-                pulse = true
-                mentalStatus = "Alert & Walking"
-                directive = "Ambulatory walking wounded. Clean and dress superficial trauma with sterile saline. Direct to Minor Treatment Area Green."
-            }
-            else -> {
-                category = TriageCategory.DELAYED
-                rr = 20
-                pulse = true
-                mentalStatus = "Follows Commands"
-                directive = "Secondary survey required. Re-evaluate vitals every 15 minutes. Prepare for scheduled transport."
-            }
+        val rr = when {
+            isDeceased -> 0
+            parsedRr != null -> parsedRr
+            hasTachypneaKeyword -> 34
+            isAmbulatory -> 16
+            else -> 18
         }
+
+        val spontaneousBreathing = !isDeceased && !isAirwayRestored && rr > 0
+        val airwayOpenedBreathing = isAirwayRestored
+        val radialPulse = !hasAbsentPulse && !isDeceased
+        val followsCommands = !isUnconscious && !isDeceased
+
+        val (category, directive) = evaluateStartProtocol(
+            ambulatory = isAmbulatory,
+            spontaneousBreathing = spontaneousBreathing,
+            airwayOpenedBreathing = airwayOpenedBreathing,
+            respiratoryRate = rr,
+            radialPulsePresent = radialPulse,
+            followsCommands = followsCommands,
+            chiefComplaint = dictation
+        )
+
+        val mentalStatus = when {
+            isDeceased -> "Apneic / Unresponsive"
+            isAmbulatory -> "Alert & Walking"
+            !followsCommands -> "Altered / Disoriented"
+            else -> "Follows Commands"
+        }
+
+        val sanitizedComplaint = redactPiiRegex(dictation.trim().ifEmpty { "Field rapid assessment recorded" })
+        val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
 
         return Casualty(
             id = UUID.randomUUID().toString(),
             tagNumber = tagNumber,
             approximateAge = age,
             gender = gender,
-            locationSector = "Sector 04-B",
+            locationSector = sector,
             category = category,
-            chiefComplaint = dictation.trim().ifEmpty { "Field rapid assessment recorded" },
+            chiefComplaint = sanitizedComplaint,
             respiratoryRate = rr,
-            pulsePresent = pulse,
+            pulsePresent = radialPulse,
             mentalStatus = mentalStatus,
             ambulatory = isAmbulatory,
             nanoDirective = directive,
             timestamp = timeStr,
             actionsApplied = listOf("Initial Rapid Triage"),
-            syncState = SyncState.QUEUED_FOR_SYNC
+            syncState = SyncState.QUEUED_FOR_SYNC,
+            intakeEngine = InferenceEngineType.RULE_FALLBACK,
+            intakeLatencyMs = latencyMs,
+            piiRedacted = sanitizedComplaint != dictation.trim(),
+            piiRedactionEngine = "Regex PII Redactor"
         )
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fieldpulse.data.Casualty
+import com.example.fieldpulse.data.HybridTriageAI
 import com.example.fieldpulse.data.SampleData
 import com.example.fieldpulse.data.TriageCategory
 import com.example.fieldpulse.ui.components.*
@@ -33,6 +34,10 @@ fun TriageScreen(
     userEmail: String? = null,
     displayName: String? = null,
     isAnonymous: Boolean = true,
+    preferOnDevice: Boolean = true,
+    airplaneModeSimulated: Boolean = false,
+    isDeviceOnline: Boolean = true,
+    hybridTriageAI: HybridTriageAI = HybridTriageAI.shared,
     onAuthClick: () -> Unit = {}
 ) {
     var selectedCategoryFilter by remember { mutableStateOf<TriageCategory?>(null) }
@@ -57,7 +62,7 @@ fun TriageScreen(
             StatusHeader(
                 meshPeersCount = 4,
                 queuedSyncCount = queuedSyncCount,
-                isCloudMode = false,
+                isCloudMode = !airplaneModeSimulated && isDeviceOnline,
                 userEmail = userEmail,
                 displayName = displayName,
                 isAnonymous = isAnonymous,
@@ -224,6 +229,10 @@ fun TriageScreen(
     if (showIntakeDialog) {
         IntakeDialog(
             initialTab = intakeInitialTab,
+            preferOnDevice = preferOnDevice,
+            airplaneModeSimulated = airplaneModeSimulated,
+            isDeviceOnline = isDeviceOnline,
+            hybridTriageAI = hybridTriageAI,
             onDismiss = { showIntakeDialog = false },
             onSaveCasualty = { newCas ->
                 onAddCasualty(newCas)

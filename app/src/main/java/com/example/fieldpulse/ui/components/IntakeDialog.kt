@@ -1,12 +1,7 @@
 package com.example.fieldpulse.ui.components
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,7 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.fieldpulse.data.Casualty
-import com.example.fieldpulse.data.CloudGeminiManager
+import com.example.fieldpulse.data.HybridTriageAI
+import com.example.fieldpulse.data.InferenceEngineType
 import com.example.fieldpulse.data.SyncState
 import com.example.fieldpulse.data.TriageEngine
 import com.example.fieldpulse.ui.theme.*
@@ -42,61 +38,18 @@ import java.util.*
 @Composable
 fun IntakeDialog(
     initialTab: Int = 0,
+    preferOnDevice: Boolean = true,
+    airplaneModeSimulated: Boolean = false,
+    isDeviceOnline: Boolean = true,
+    hybridTriageAI: HybridTriageAI = HybridTriageAI.shared,
     onDismiss: () -> Unit,
     onSaveCasualty: (Casualty) -> Unit
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    val connectivityManager = remember {
-        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    }
-
-    fun isDeviceConnected(): Boolean {
-        val cm = connectivityManager ?: return false
-        val activeNet = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(activeNet) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
-
-    var isDeviceOnline by remember { mutableStateOf(isDeviceConnected()) }
-
-    DisposableEffect(connectivityManager) {
-        val cm = connectivityManager ?: return@DisposableEffect onDispose {}
-
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                isDeviceOnline = isDeviceConnected()
-            }
-
-            override fun onLost(network: Network) {
-                isDeviceOnline = isDeviceConnected()
-            }
-
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                isDeviceOnline = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            }
-        }
-
-        try {
-            cm.registerDefaultNetworkCallback(callback)
-        } catch (e: Exception) {
-            try {
-                val request = NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build()
-                cm.registerNetworkCallback(request, callback)
-            } catch (ignored: Exception) {}
-        }
-
-        onDispose {
-            try {
-                cm.unregisterNetworkCallback(callback)
-            } catch (e: Exception) {}
-        }
-    }
-
-    val isCloudMode = isDeviceOnline
+    val isOffline = airplaneModeSimulated || !isDeviceOnline
+    val isCloudMode = !isOffline
 
     var selectedTab by remember { mutableIntStateOf(initialTab) } // 0: Voice/Dictation, 1: START Checklist
     var textInput by remember { mutableStateOf("") }
@@ -110,8 +63,7 @@ fun IntakeDialog(
     var hasPulse by remember { mutableStateOf(true) }
     var followsCommands by remember { mutableStateOf(true) }
     var complaintNotes by remember { mutableStateOf("") }
-    val ageGroup = "Adult ~35"
-    val gender = "Male"
+    var sectorInput by remember { mutableStateOf("") }
 
     // Speech Recognition Launcher
     val speechLauncher = rememberLauncherForActivityResult(
@@ -131,6 +83,7 @@ fun IntakeDialog(
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak casualty symptoms, breathing, or wounds...")
             }
             isListening = true
@@ -470,13 +423,32 @@ fun IntakeDialog(
                             ),
                             shape = RoundedCornerShape(10.dp)
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = sectorInput,
+                            onValueChange = { sectorInput = it },
+                            placeholder = {
+                                Text(
+                                    "Incident sector / zone (optional, e.g. Zone A)",
+                                    fontSize = 12.sp,
+                                    color = MedicalTextSecondary
+                                )
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = LocalTextStyle.current.copy(
+                                fontSize = 13.sp,
+                                color = MedicalNavy
+                            ),
+                            shape = RoundedCornerShape(10.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Build Base Casualty Object
-                fun buildBaseCasualty(): Casualty {
+                suspend fun buildAndProcessCasualty(): Casualty {
                     val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                     val filedUid = user?.uid ?: "guest_field_unit"
                     val filedName = if (!user?.displayName.isNullOrBlank()) {
@@ -487,52 +459,45 @@ fun IntakeDialog(
                         "Guest Responder"
                     }
 
-                    return if (selectedTab == 0) {
+                    val baseCas = if (selectedTab == 0) {
                         val prompt = textInput.ifEmpty { "Adult patient, rapid intake recorded" }
-                        val parsed = TriageEngine.parseVoiceDictation(prompt)
-                        parsed.copy(
+                        hybridTriageAI.processVoiceIntake(
+                            dictation = prompt,
+                            preferOnDevice = preferOnDevice,
+                            isOffline = isOffline,
                             filedByUid = filedUid,
-                            filedByName = filedName
+                            filedByName = filedName,
+                            sectorOverride = sectorInput.trim().takeIf { it.isNotBlank() }
                         )
                     } else {
+                        val startNs = System.nanoTime()
+                        val rr = if (rrHigh) 34 else 18
                         val (cat, directive) = TriageEngine.evaluateStartProtocol(
                             ambulatory = isAmbulatory,
                             spontaneousBreathing = isBreathing,
                             airwayOpenedBreathing = true,
-                            respiratoryRate = if (rrHigh) 34 else 18,
+                            respiratoryRate = rr,
                             radialPulsePresent = hasPulse,
                             followsCommands = followsCommands,
                             chiefComplaint = complaintNotes
                         )
-                        val extractedAge = if (complaintNotes.isNotBlank()) {
-                            val ageMatch = Regex("""(?:~|age\s*|aged\s*|\b)(\d{1,2})\s*(?:yo|y/o|yr|yrs|years?\s*old)?\b""", RegexOption.IGNORE_CASE).find(complaintNotes)
-                            val num = ageMatch?.groupValues?.get(1)?.toIntOrNull()
-                            if (num != null) {
-                                when {
-                                    num < 13 -> "Child ~$num"
-                                    num < 20 -> "Teen ~$num"
-                                    num >= 65 -> "Senior ~$num"
-                                    else -> "Adult ~$num"
-                                }
-                            } else if (complaintNotes.contains("child", ignoreCase = true) || complaintNotes.contains("kid", ignoreCase = true)) "Child ~8"
-                            else if (complaintNotes.contains("elderly", ignoreCase = true) || complaintNotes.contains("senior", ignoreCase = true)) "Elderly ~72"
-                            else ageGroup
-                        } else ageGroup
-
-                        val extractedGender = if (complaintNotes.isNotBlank()) {
-                            if (Regex("""\b(female|woman|girl|lady)\b""", RegexOption.IGNORE_CASE).containsMatchIn(complaintNotes)) "Female"
-                            else gender
-                        } else gender
+                        val extractedAge = if (complaintNotes.isNotBlank()) TriageEngine.extractAge(complaintNotes) else "Adult"
+                        val extractedGender = if (complaintNotes.isNotBlank()) TriageEngine.extractGender(complaintNotes) else "Unknown"
+                        val sector = sectorInput.trim().takeIf { it.isNotBlank() }
+                            ?: TriageEngine.extractLocationSector(complaintNotes)
+                        val rawComplaint = complaintNotes.ifEmpty { "START protocol assessment recorded" }
+                        val piiResult = hybridTriageAI.redactPiiOnDevice(rawComplaint)
+                        val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
 
                         Casualty(
                             id = UUID.randomUUID().toString(),
-                            tagNumber = "FP-" + (1000..9999).random(),
+                            tagNumber = TriageEngine.generateTagNumber(),
                             approximateAge = extractedAge,
                             gender = extractedGender,
-                            locationSector = "Sector 04-A",
+                            locationSector = sector,
                             category = cat,
-                            chiefComplaint = complaintNotes.ifEmpty { "START protocol assessment recorded" },
-                            respiratoryRate = if (rrHigh) 34 else 18,
+                            chiefComplaint = piiResult.sanitizedText,
+                            respiratoryRate = rr,
                             pulsePresent = hasPulse,
                             mentalStatus = if (followsCommands) "Follows Commands" else "Altered",
                             ambulatory = isAmbulatory,
@@ -541,12 +506,34 @@ fun IntakeDialog(
                             filedByName = filedName,
                             timestamp = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()),
                             actionsApplied = listOf("START Triage Verified"),
-                            syncState = SyncState.QUEUED_FOR_SYNC
+                            syncState = SyncState.QUEUED_FOR_SYNC,
+                            intakeEngine = InferenceEngineType.RULE_FALLBACK,
+                            intakeLatencyMs = latencyMs,
+                            piiRedacted = piiResult.wasModified,
+                            piiRedactionEngine = piiResult.engineLabel
                         )
+                    }
+
+                    return if (!isOffline) {
+                        val synth = hybridTriageAI.generateDeepClinicalSynthesis(baseCas, isOffline = false)
+                        baseCas.copy(
+                            chiefComplaint = synth.sanitizedComplaint,
+                            cloudSynthesis = synth.text,
+                            synthesisEngine = synth.engine,
+                            synthesisLatencyMs = synth.latencyMs,
+                            piiRedactionEngine = synth.piiRedactionEngine
+                        )
+                    } else {
+                        baseCas
                     }
                 }
 
-                // Auto-Detected Network Routing Status Banner
+                // Auto-Detected Network + Severed Grid Routing Status Banner
+                val bannerText = when {
+                    airplaneModeSimulated -> "✈️ Severed Grid Simulated (Cloud Blocked • On-Device Only)"
+                    !isDeviceOnline -> "✈️ Device Offline (Cloud Blocked • On-Device Only)"
+                    else -> "🌐 Firebase AI Hybrid (On-Device First + Cloud Flash)"
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -570,14 +557,14 @@ fun IntakeDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isCloudMode) "🌐 Vertex AI Cloud (Auto-Detected)" else "✈️ Offline 0ms Mode (Auto-Detected)",
+                        text = bannerText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isCloudMode) Color(0xFF15803D) else Color(0xFFB91C1C)
                     )
                 }
 
-                // Option A: Pipeline Route Badge (Unified Hybrid AI Action Box)
+                // Hybrid AI Action Box
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -596,18 +583,11 @@ fun IntakeDialog(
                     ) {
                         Button(
                             onClick = {
-                                val baseCas = buildBaseCasualty()
-                                if (isCloudMode) {
-                                    isCloudProcessing = true
-                                    coroutineScope.launch {
-                                        val cloudResult = CloudGeminiManager.generateDeepClinicalSynthesis(baseCas)
-                                        val finalCas = baseCas.copy(cloudSynthesis = cloudResult)
-                                        onSaveCasualty(finalCas)
-                                        isCloudProcessing = false
-                                        onDismiss()
-                                    }
-                                } else {
-                                    onSaveCasualty(baseCas)
+                                isCloudProcessing = true
+                                coroutineScope.launch {
+                                    val finalCas = buildAndProcessCasualty()
+                                    onSaveCasualty(finalCas)
+                                    isCloudProcessing = false
                                     onDismiss()
                                 }
                             },
@@ -629,14 +609,14 @@ fun IntakeDialog(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Synthesizing with Cloud Gemini...",
+                                    text = if (isCloudMode) "Running Hybrid AI Pipeline..." else "Running On-Device Analysis...",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
                             } else {
                                 Text(
-                                    text = if (isCloudMode) "✨ Process with Vertex AI Cloud" else "⚡ Process AI Intake (0ms Offline)",
+                                    text = if (isCloudMode) "✨ Process Hybrid Triage AI" else "⚡ Process On-Device Intake",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color.White,
@@ -657,11 +637,11 @@ fun IntakeDialog(
                         ) {
                             RoutePill("Input", isCloudMode)
                             RouteTrailArrow(isCloudMode)
-                            RoutePill(if (isCloudMode) "Vertex AI" else "Gemini Nano", isCloudMode)
+                            RoutePill("On-Device + PII", isCloudMode)
                             RouteTrailArrow(isCloudMode)
-                            RoutePill(if (isCloudMode) "Deep Plan" else "Local Vault", isCloudMode)
+                            RoutePill("START Rules", isCloudMode)
                             RouteTrailArrow(isCloudMode)
-                            RoutePill(if (isCloudMode) "Cloud Sync" else "Mesh Queue", isCloudMode)
+                            RoutePill(if (isCloudMode) "Cloud Flash" else "Local Queue", isCloudMode)
                         }
                     }
                 }

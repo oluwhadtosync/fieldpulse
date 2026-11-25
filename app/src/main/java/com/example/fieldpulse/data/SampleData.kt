@@ -17,7 +17,9 @@ object SampleData {
             nanoDirective = "CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position. Medevac Callsign Alpha-1 dispatched.",
             timestamp = "14:02",
             actionsApplied = listOf("CAT Tourniquet", "Pressure Dressing", "Thermal Blanket"),
-            syncState = SyncState.QUEUED_FOR_SYNC
+            syncState = SyncState.QUEUED_FOR_SYNC,
+            intakeEngine = InferenceEngineType.RULE_FALLBACK,
+            intakeLatencyMs = 1L
         ),
         Casualty(
             id = "cas-02",

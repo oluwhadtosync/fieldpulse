@@ -78,18 +78,26 @@ fun AuthDialog(
 
     // Responder profile details loaded from Firestore
     var responderPhone by remember { mutableStateOf<String?>(null) }
+    var isAdmin by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentUser) {
         if (currentUser != null && !currentUser.isAnonymous) {
             FirebaseSyncManager.getUserProfile(currentUser.uid) { profile ->
                 responderPhone = profile?.get("phone") as? String
             }
+            currentUser.getIdToken(false)
+                .addOnSuccessListener { result ->
+                    isAdmin = (result.claims["admin"] as? Boolean) == true
+                }
+                .addOnFailureListener {
+                    isAdmin = false
+                }
         } else {
             responderPhone = null
+            isAdmin = false
         }
     }
 
-    val isAdmin = currentUser?.email == "oluwhadtosync@gmail.com"
     val isAnonymous = currentUser == null || currentUser.isAnonymous
     val isSignedIn = currentUser != null && !currentUser.isAnonymous
 

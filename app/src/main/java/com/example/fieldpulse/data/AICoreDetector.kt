@@ -26,7 +26,7 @@ object AICoreDetector {
             val pkgInfo = pm.getPackageInfo(AICORE_PACKAGE, 0)
             isInstalled = true
             version = pkgInfo.versionName ?: "Active"
-        } catch (e: PackageManager.NameNotFoundException) {
+        } catch (_: PackageManager.NameNotFoundException) {
             isInstalled = false
         }
 
@@ -40,21 +40,21 @@ object AICoreDetector {
 
         val summary = when {
             isInstalled && isHardwareSupported ->
-                "AICore is active ($version). Real Gemini Nano runs natively on your phone's NPU with 0ms network latency."
+                "AICore is active ($version). Real Gemini Nano runs on-device via Firebase AI Logic with zero network dependency."
             isInstalled && !isHardwareSupported ->
-                "Google AICore is installed ($version). Enable 'AICore Settings' in Developer Options to force Gemini Nano download."
+                "Google AICore is installed ($version). Enable 'AICore Settings' in Developer Options to activate Gemini Nano weights."
             isHardwareSupported && !isInstalled ->
-                "Your device ($model) supports Gemini Nano, but the Google Play AICore system service is not updated yet."
+                "Your device ($model) supports Gemini Nano, but the Google Play AICore system service is not installed yet."
             else ->
-                "Device ($model) does not bundle Android AICore. Running local on-device triage rules + Cloud Gemini 1.5 Flash fallback."
+                "Device ($model) does not bundle Android AICore. Firebase AI Logic routes via cloud when online, or deterministic rule fallback when offline."
         }
 
         val instructions = if (!isInstalled || !isHardwareSupported) {
             "How to test real Gemini Nano:\n" +
             "1. Requires supported hardware (Google Pixel 8/9/10, Samsung Galaxy S24/S25).\n" +
-            "2. Go to phone Settings -> About Phone -> tap 'Build Number' 7 times to enable Developer Options.\n" +
-            "3. Go to System -> Developer Options -> AICore Settings -> toggle 'Enable AICore / Force Gemini Nano'.\n" +
-            "4. Keep phone on Wi-Fi while Google Play updates the ~2.4GB model in the background."
+            "2. Go to Settings -> About Phone -> tap 'Build Number' 7 times for Developer Options.\n" +
+            "3. Go to System -> Developer Options -> AICore Settings -> enable Gemini Nano.\n" +
+            "4. Keep phone on Wi-Fi while AICore downloads the on-device model weights."
         } else null
 
         return AICoreStatus(

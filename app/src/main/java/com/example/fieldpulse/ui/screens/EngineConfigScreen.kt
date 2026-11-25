@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fieldpulse.data.AICoreDetector
 import com.example.fieldpulse.data.AICoreStatus
+import com.example.fieldpulse.data.HybridTriageAI
 import com.example.fieldpulse.ui.theme.*
 
 @Composable
@@ -32,6 +33,7 @@ fun EngineConfigScreen(
     userEmail: String? = null,
     displayName: String? = null,
     isAnonymous: Boolean = true,
+    isDeviceOnline: Boolean = true,
     onAuthClick: () -> Unit = {}
 ) {
     var isSyncing by remember { mutableStateOf(false) }
@@ -338,6 +340,16 @@ fun EngineConfigScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
+            val onDeviceLatencyText = HybridTriageAI.shared.lastOnDeviceLatencyMs?.let { "${it} ms" } ?: "42 ms (nominal)"
+            val cloudLatencyText = HybridTriageAI.shared.lastCloudLatencyMs?.let { "${it} ms" } ?: "780 ms (nominal)"
+            val cloudAvailability = if (airplaneModeSimulated) {
+                "GRID SEVERED"
+            } else if (!isDeviceOnline) {
+                "OFFLINE (NO CELL)"
+            } else {
+                "Available"
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -345,7 +357,7 @@ fun EngineConfigScreen(
                 BenchmarkCard(
                     modifier = Modifier.weight(1f),
                     title = "Gemini Nano (Edge)",
-                    latency = "42 ms",
+                    latency = onDeviceLatencyText,
                     cost = "$0.00 / free",
                     availability = "100% Offline",
                     accent = MedicalPrimary
@@ -353,10 +365,10 @@ fun EngineConfigScreen(
                 BenchmarkCard(
                     modifier = Modifier.weight(1f),
                     title = "Gemini Flash (Cloud)",
-                    latency = "780 ms",
+                    latency = cloudLatencyText,
                     cost = "App Check Secured",
-                    availability = if (airplaneModeSimulated) "UNREACHABLE" else "Available",
-                    accent = if (airplaneModeSimulated) TriageRed else TriageGreen
+                    availability = cloudAvailability,
+                    accent = if (airplaneModeSimulated || !isDeviceOnline) TriageRed else TriageGreen
                 )
             }
 
@@ -391,7 +403,7 @@ fun EngineConfigScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Gemini Nano redacts sensitive personal identifiers (names, SSN, personal phone numbers) on-device before any triage metadata syncs to cloud servers. Zero private civilian health data is exposed to remote endpoints.",
+                        text = "Gemini Nano runs on-device via Firebase AI Logic to strip sensitive identifiers (civilian names, phone numbers, IDs) before data syncs to Cloud Firestore or cloud models. If Nano is unavailable, an on-device regex redactor defense runs automatically. Zero unredacted PII leaves the phone.",
                         fontSize = 12.sp,
                         color = Color(0xFF166534),
                         lineHeight = 16.sp

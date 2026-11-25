@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.fieldpulse.data.Casualty
+import com.example.fieldpulse.data.ConnectivityMonitor
 import com.example.fieldpulse.data.FirebaseSyncManager
 import com.example.fieldpulse.data.SampleData
 import com.example.fieldpulse.data.SyncState
@@ -65,6 +67,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val sharedPrefs = remember {
+        context.getSharedPreferences("fieldpulse_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var showDisclaimerDialog by remember {
+        mutableStateOf(!sharedPrefs.getBoolean("has_seen_medical_disclaimer", false))
+    }
+
+    val isOnline by ConnectivityMonitor.rememberIsOnline()
+
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Triage, 1: Mesh Map, 2: AI Engine
     var casualties by remember { mutableStateOf(SampleData.initialCasualties) }
     var preferOnDevice by remember { mutableStateOf(true) }
@@ -72,6 +84,8 @@ fun App() {
     var selectedCasualtyForDetail by remember { mutableStateOf<Casualty?>(null) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
+
+    val isOffline = airplaneModeSimulated || !isOnline
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -132,16 +146,28 @@ fun App() {
                     casualties = casualties,
                     onAddCasualty = { newCas ->
                         casualties = listOf(newCas) + casualties
-                        if (!airplaneModeSimulated) {
-                            FirebaseSyncManager.uploadCasualty(newCas)
+                        if (!isOffline) {
+                            FirebaseSyncManager.uploadCasualty(newCas) { success ->
+                                if (success) {
+                                    casualties = casualties.map {
+                                        if (it.id == newCas.id) it.copy(syncState = SyncState.SYNCED_TO_CLOUD) else it
+                                    }
+                                }
+                            }
                         }
                     },
                     onUpdateActions = { id, actions ->
                         casualties = casualties.map {
                             if (it.id == id) {
                                 val updated = it.copy(actionsApplied = actions)
-                                if (!airplaneModeSimulated) {
-                                    FirebaseSyncManager.uploadCasualty(updated)
+                                if (!isOffline) {
+                                    FirebaseSyncManager.uploadCasualty(updated) { success ->
+                                        if (success) {
+                                            casualties = casualties.map { c ->
+                                                if (c.id == updated.id) c.copy(syncState = SyncState.SYNCED_TO_CLOUD) else c
+                                            }
+                                        }
+                                    }
                                 }
                                 updated
                             } else it
@@ -152,6 +178,9 @@ fun App() {
                     userEmail = currentUser?.email,
                     displayName = currentUser?.displayName,
                     isAnonymous = currentUser?.isAnonymous != false,
+                    preferOnDevice = preferOnDevice,
+                    airplaneModeSimulated = airplaneModeSimulated,
+                    isDeviceOnline = isOnline,
                     onAuthClick = { showAuthDialog = true }
                 )
                 1 -> MeshMapScreen(
@@ -164,12 +193,15 @@ fun App() {
                     airplaneModeSimulated = airplaneModeSimulated,
                     onToggleAirplaneMode = { airplaneModeSimulated = it },
                     queuedSyncCount = queuedCount,
+                    isDeviceOnline = isOnline,
                     onTriggerSatelliteSync = {
-                        FirebaseSyncManager.burstSync(casualties) {
-                            casualties = casualties.map {
-                                if (it.syncState == SyncState.QUEUED_FOR_SYNC) {
-                                    it.copy(syncState = SyncState.SYNCED_TO_CLOUD)
-                                } else it
+                        FirebaseSyncManager.burstSync(casualties) { syncedCount ->
+                            if (syncedCount > 0) {
+                                casualties = casualties.map {
+                                    if (it.syncState == SyncState.QUEUED_FOR_SYNC) {
+                                        it.copy(syncState = SyncState.SYNCED_TO_CLOUD)
+                                    } else it
+                                }
                             }
                         }
                     },
@@ -180,6 +212,43 @@ fun App() {
                 )
             }
         }
+    }
+
+    if (showDisclaimerDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showDisclaimerDialog = false
+                sharedPrefs.edit().putBoolean("has_seen_medical_disclaimer", true).apply()
+            },
+            title = {
+                Text(
+                    text = "Clinical Disclaimer",
+                    fontWeight = FontWeight.Bold,
+                    color = MedicalNavy
+                )
+            },
+            text = {
+                Text(
+                    text = "Decision-support demo, not a medical device.\n\nFieldPulse is an experimental mass-casualty triage tool developed for the #BuildHybridAI challenge. All triage decisions must be confirmed by qualified medical personnel.",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MedicalTextPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDisclaimerDialog = false
+                        sharedPrefs.edit().putBoolean("has_seen_medical_disclaimer", true).apply()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MedicalPrimary)
+                ) {
+                    Text("I Understand", fontWeight = FontWeight.Bold)
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = Color.White
+        )
     }
 
     if (showAuthDialog) {
@@ -231,6 +300,7 @@ fun App() {
     selectedCasualtyForDetail?.let { cas ->
         CasualtyDetailSheet(
             casualty = cas,
+            isOffline = isOffline,
             onDismiss = { selectedCasualtyForDetail = null },
             onUpdateActions = { updatedActions ->
                 val updatedCas = cas.copy(actionsApplied = updatedActions)
@@ -238,18 +308,34 @@ fun App() {
                     if (it.id == cas.id) updatedCas else it
                 }
                 selectedCasualtyForDetail = updatedCas
-                if (!airplaneModeSimulated) {
-                    FirebaseSyncManager.uploadCasualty(updatedCas)
+                if (!isOffline) {
+                    FirebaseSyncManager.uploadCasualty(updatedCas) { success ->
+                        if (success) {
+                            val syncedCas = updatedCas.copy(syncState = SyncState.SYNCED_TO_CLOUD)
+                            casualties = casualties.map { if (it.id == updatedCas.id) syncedCas else it }
+                            selectedCasualtyForDetail = syncedCas
+                        }
+                    }
                 }
             },
-            onUpdateCloudSynthesis = { synthesis ->
-                val updatedCas = cas.copy(cloudSynthesis = synthesis)
+            onUpdateCloudSynthesis = { synthesis, engine, latency ->
+                val updatedCas = cas.copy(
+                    cloudSynthesis = synthesis,
+                    synthesisEngine = engine,
+                    synthesisLatencyMs = latency
+                )
                 casualties = casualties.map {
                     if (it.id == cas.id) updatedCas else it
                 }
                 selectedCasualtyForDetail = updatedCas
-                if (!airplaneModeSimulated) {
-                    FirebaseSyncManager.uploadCasualty(updatedCas)
+                if (!isOffline) {
+                    FirebaseSyncManager.uploadCasualty(updatedCas) { success ->
+                        if (success) {
+                            val syncedCas = updatedCas.copy(syncState = SyncState.SYNCED_TO_CLOUD)
+                            casualties = casualties.map { if (it.id == updatedCas.id) syncedCas else it }
+                            selectedCasualtyForDetail = syncedCas
+                        }
+                    }
                 }
             }
         )

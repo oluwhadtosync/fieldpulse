@@ -434,7 +434,10 @@ object FirebaseSyncManager {
                     }
                     if (snapshot != null) {
                         val list = snapshot.documents.mapNotNull { doc ->
-                            doc.data?.let { Casualty.fromMap(doc.id, it) }
+                            doc.data?.let {
+                                val hasPending = doc.metadata.hasPendingWrites()
+                                Casualty.fromMap(doc.id, it, hasPendingWrites = hasPending)
+                            }
                         }
                         if (list.isNotEmpty()) {
                             onCasualtiesUpdated(list)
@@ -457,13 +460,17 @@ object FirebaseSyncManager {
                 onComplete(false)
                 return@ensureAuth
             }
-            try {
-                firestore.collection("casualties").document(casualty.id)
-                    .set(casualty.toMap())
-                    .addOnSuccessListener { onComplete(true) }
-                    .addOnFailureListener { onComplete(false) }
-            } catch (e: Exception) {
-                onComplete(false)
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    // PII Redaction on-device before writing to Firestore
+                    val sanitized = HybridTriageAI.shared.sanitizeCasualtyForCloud(casualty)
+                    firestore.collection("casualties").document(sanitized.id)
+                        .set(sanitized.toMap())
+                        .addOnSuccessListener { onComplete(true) }
+                        .addOnFailureListener { onComplete(false) }
+                } catch (e: Exception) {
+                    onComplete(false)
+                }
             }
         }
     }
@@ -474,26 +481,29 @@ object FirebaseSyncManager {
                 onComplete(0)
                 return@ensureAuth
             }
-            try {
-                val toSync = casualties.filter { it.syncState == SyncState.QUEUED_FOR_SYNC }
-                if (toSync.isEmpty()) {
-                    onComplete(0)
-                    return@ensureAuth
-                }
-                val batch = firestore.batch()
-                toSync.forEach { cas ->
-                    val docRef = firestore.collection("casualties").document(cas.id)
-                    batch.set(docRef, cas.toMap())
-                }
-                batch.commit()
-                    .addOnSuccessListener {
-                        onComplete(toSync.size)
-                    }
-                    .addOnFailureListener {
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val toSync = casualties.filter { it.syncState == SyncState.QUEUED_FOR_SYNC }
+                    if (toSync.isEmpty()) {
                         onComplete(0)
+                        return@launch
                     }
-            } catch (e: Exception) {
-                onComplete(0)
+                    val sanitizedList = toSync.map { HybridTriageAI.shared.sanitizeCasualtyForCloud(it) }
+                    val batch = firestore.batch()
+                    sanitizedList.forEach { cas ->
+                        val docRef = firestore.collection("casualties").document(cas.id)
+                        batch.set(docRef, cas.toMap())
+                    }
+                    batch.commit()
+                        .addOnSuccessListener {
+                            onComplete(sanitizedList.size)
+                        }
+                        .addOnFailureListener {
+                            onComplete(0)
+                        }
+                } catch (e: Exception) {
+                    onComplete(0)
+                }
             }
         }
     }
@@ -510,7 +520,10 @@ object FirebaseSyncManager {
                     .addOnSuccessListener { snapshot ->
                         if (snapshot != null) {
                             val list = snapshot.documents.mapNotNull { doc ->
-                                doc.data?.let { Casualty.fromMap(doc.id, it) }
+                                doc.data?.let {
+                                    val hasPending = doc.metadata.hasPendingWrites()
+                                    Casualty.fromMap(doc.id, it, hasPendingWrites = hasPending)
+                                }
                             }
                             onLoaded(list)
                         } else {
