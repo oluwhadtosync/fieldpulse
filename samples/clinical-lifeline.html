@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FieldPulse AI - Clinical Lifeline</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    body { background-color: #F1F5F9; color: #0F172A; min-height: 100vh; display: flex; justify-content: center; }
+    .screen { width: 100%; max-width: 412px; min-height: 100vh; background: #F8FAFC; display: flex; flex-direction: column; position: relative; border: 1px solid #E2E8F0; }
+    
+    /* Top Bar */
+    .top-bar { background: #0284C7; color: #FFFFFF; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; gap: 6px; }
+    .brand span { background: #FFFFFF; color: #0284C7; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 800; }
+    .conn-pill { background: rgba(255, 255, 255, 0.2); font-size: 11px; padding: 4px 10px; border-radius: 20px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
+    .conn-dot { width: 6px; height: 6px; background: #4ADE80; border-radius: 50%; }
+
+    /* Model Status Strip */
+    .model-strip { background: #E0F2FE; border-bottom: 1px solid #BAE6FD; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #0369A1; font-weight: 600; }
+    
+    /* Stats Row */
+    .stats-section { padding: 14px 16px 8px; }
+    .stats-header { font-size: 12px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .stat-card { background: #FFFFFF; border-radius: 12px; padding: 10px 4px; text-align: center; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .stat-card.red { border-top: 4px solid #DC2626; }
+    .stat-card.yellow { border-top: 4px solid #D97706; }
+    .stat-card.green { border-top: 4px solid #16A34A; }
+    .stat-card.gray { border-top: 4px solid #64748B; }
+    .stat-num { font-size: 22px; font-weight: 800; color: #0F172A; }
+    .stat-name { font-size: 10px; font-weight: 700; color: #64748B; text-transform: uppercase; margin-top: 2px; }
+
+    /* Big Intake Actions */
+    .action-container { padding: 10px 16px 14px; }
+    .intake-card { background: #FFFFFF; border-radius: 16px; border: 1px solid #CBD5E1; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .intake-title { font-size: 14px; font-weight: 800; color: #0F172A; margin-bottom: 4px; }
+    .intake-subtitle { font-size: 12px; color: #64748B; margin-bottom: 12px; }
+    .buttons-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-intake { height: 52px; border-radius: 12px; border: none; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: 0.2s; }
+    .btn-voice { background: #DC2626; color: #FFFFFF; box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25); }
+    .btn-camera { background: #0284C7; color: #FFFFFF; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25); }
+
+    /* Patient Feed */
+    .feed-header { padding: 8px 16px 6px; font-size: 13px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; display: flex; justify-content: space-between; }
+    .patient-list { flex: 1; overflow-y: auto; padding: 0 16px 80px; display: flex; flex-direction: column; gap: 10px; }
+    
+    .patient-card { background: #FFFFFF; border-radius: 14px; padding: 14px; border: 1px solid #E2E8F0; box-shadow: 0 2px 5px rgba(0,0,0,0.03); }
+    .patient-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; }
+    .badge-red { background: #FEE2E2; color: #B91C1C; }
+    .badge-yellow { background: #FEF3C7; color: #B45309; }
+    .badge-green { background: #DCFCE7; color: #15803D; }
+    .timestamp { font-size: 12px; color: #94A3B8; font-weight: 500; }
+    .patient-vitals { font-size: 15px; font-weight: 700; color: #1E293B; margin-bottom: 6px; line-height: 1.3; }
+    .ai-protocol { background: #F8FAFC; border-left: 3px solid #0284C7; border-radius: 4px 8px 8px 4px; padding: 8px 10px; font-size: 12px; color: #334155; }
+    .ai-protocol strong { color: #0284C7; }
+
+    /* Bottom Navigation */
+    .bottom-bar { position: absolute; bottom: 0; left: 0; right: 0; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-around; padding: 12px 0; }
+    .nav-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #94A3B8; font-size: 11px; font-weight: 700; text-decoration: none; }
+    .nav-tab.active { color: #0284C7; }
+    .nav-icon { width: 22px; height: 22px; }
+  </style>
+</head>
+<body>
+  <div class="screen">
+    <!-- Top System Header -->
+    <div class="top-bar">
+      <div class="brand">
+        FieldPulse <span>MED</span>
+      </div>
+      <div class="conn-pill">
+        <span class="conn-dot"></span>
+        <span>Local Mesh (4 Peers)</span>
+      </div>
+    </div>
+
+    <!-- Edge Model Routing Banner -->
+    <div class="model-strip">
+      <span>AI Inference: Gemini Nano (On-Device)</span>
+      <span style="font-weight: 800;">0ms Cost • Secure</span>
+    </div>
+
+    <!-- START Triage Statistics -->
+    <div class="stats-section">
+      <div class="stats-header">START Triage Protocol Totals</div>
+      <div class="stats-row">
+        <div class="stat-card red">
+          <div class="stat-num">4</div>
+          <div class="stat-name">Immediate</div>
+        </div>
+        <div class="stat-card yellow">
+          <div class="stat-num">9</div>
+          <div class="stat-name">Delayed</div>
+        </div>
+        <div class="stat-card green">
+          <div class="stat-num">18</div>
+          <div class="stat-name">Minimal</div>
+        </div>
+        <div class="stat-card gray">
+          <div class="stat-num">2</div>
+          <div class="stat-name">Expectant</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Rapid Assessment -->
+    <div class="action-container">
+      <div class="intake-card">
+        <div class="intake-title">Instant Casualty Intake</div>
+        <div class="intake-subtitle">Runs 100% offline via Firebase AI Logic on Android AICore</div>
+        <div class="buttons-grid">
+          <button class="btn-intake btn-voice">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            Voice Triage
+          </button>
+          <button class="btn-intake btn-camera">
+            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            Photo Scan
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Casualty Feed -->
+    <div class="feed-header">
+      <span>Triage Registry</span>
+      <span style="color: #0284C7; cursor:pointer;">Sort: Urgency</span>
+    </div>
+
+    <div class="patient-list">
+      <!-- Patient 1 -->
+      <div class="patient-card">
+        <div class="patient-top">
+          <span class="badge badge-red">🔴 Immediate</span>
+          <span class="timestamp">2 min ago • Zone B-South</span>
+        </div>
+        <div class="patient-vitals">Male ~35 • Uncontrolled Arterial Hemorrhage • RR 34</div>
+        <div class="ai-protocol">
+          <strong>Nano Clinical Plan:</strong> CAT tourniquet 5cm proximal. Secure airway. Priority 1 Medevac to Trauma 1 unit.
+        </div>
+      </div>
+
+      <!-- Patient 2 -->
+      <div class="patient-card">
+        <div class="patient-top">
+          <span class="badge badge-yellow">🟡 Delayed</span>
+          <span class="timestamp">7 min ago • Zone A-North</span>
+        </div>
+        <div class="patient-vitals">Female ~28 • Open Radius Fracture • Strong Radial Pulse</div>
+        <div class="ai-protocol">
+          <strong>Nano Clinical Plan:</strong> Rigid splint, cover bone with sterile moist gauze, analgesia per standing protocol.
+        </div>
+      </div>
+
+      <!-- Patient 3 -->
+      <div class="patient-card">
+        <div class="patient-top">
+          <span class="badge badge-green">🟢 Minimal</span>
+          <span class="timestamp">14 min ago • Zone C-East</span>
+        </div>
+        <div class="patient-vitals">Male ~12 • Forehead Contusion, Ambulatory & Alert</div>
+        <div class="ai-protocol">
+          <strong>Nano Clinical Plan:</strong> Ice pack, neurological observation, dispatch to minor treatment tent.
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation -->
+    <div class="bottom-bar">
+      <div class="nav-tab active">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        Triage
+      </div>
+      <div class="nav-tab">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        Field Map
+      </div>
+      <div class="nav-tab">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        Mesh Comms
+      </div>
+      <div class="nav-tab">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Settings
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{
+  "app": "FieldPulse AI",
+  "kind": "android",
+  "found": [
+    "Sign in · email, Google, emergency guest mode",
+    "Casualty intake & voice/text composer",
+    "START protocol checklist form",
+    "Search & filter filed intakes",
+    "Sector 04 mesh map",
+    "AI engine configuration & satellite burst sync"
+  ],
+  "database": "Firebase → the emulator on this phone, pretend data",
+  "checks": [
+    {
+      "title": "Search box & findings composer display without text cut-off",
+      "note": "Verify 48dp search box vertically centers text with no baseline clipping, clear button works, and intake findings composer expands with multiline text and full placeholder visibility",
+      "changed": true
+    },
+    {
+      "title": "Casualty intake via findings composer: empty, very long, and preset simulation",
+      "note": "Try submitting empty findings, type a very long clinical narrative (300+ chars), pick a scenario preset, verify START priority and nano directive, and save intake"
+    },
+    {
+      "title": "START protocol checklist intake form validation and calculation",
+      "note": "Toggle mobility, test extreme respiratory rates on slider, toggle radial pulse and mental status, enter location notes, verify real-time category update, and save"
+    },
+    {
+      "title": "Responder registration: empty, invalid fields, and successful account creation",
+      "note": "Submit sign-up with empty fields, invalid phone, and password under 6 characters; then create account with valid credentials"
+    },
+    {
+      "title": "Logged-in responder profile view and duplicate form suppression",
+      "note": "Verify clean responder profile card with single-line role badge, and ensure sign-in/up forms and unnecessary buttons are hidden"
+    },
+    {
+      "title": "Sign out, instant guest sign-in, and log back in",
+      "note": "Sign out, test instant guest sign-in button without bottom edge clipping, then log back into the registered responder account"
+    },
+    {
+      "title": "Casualty detail sheet and field interventions",
+      "note": "Tap casualty card to view sheet, toggle emergency interventions (Tourniquet, Chest Seal, Splint), and verify tag updates"
+    },
+    {
+      "title": "Main navigation and screen switches",
+      "note": "Navigate between Triage dashboard, Sector 04 Mesh Map, and AI Engine config; test sector casualty pins and back navigation"
+    },
+    {
+      "title": "Simulated offline disaster mode and satellite burst sync",
+      "note": "Toggle simulated airplane mode in AI Engine, record casualty while offline, verify QUEUED status, then trigger burst sync"
+    },
+    {
+      "title": "Account data isolation",
+      "note": "Verify responder private profile in users collection is protected so another responder account cannot access or overwrite it"
+    }
+  ]
+}

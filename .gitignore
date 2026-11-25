@@ -1,0 +1,5 @@
+# Firebase, set up by Backend: config and local files, kept out of git
+app/google-services.json
+.firebase/
+firebase-debug.log
+BACKEND.md

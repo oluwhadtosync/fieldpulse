@@ -1,0 +1,12 @@
+{
+  "auth": ["email", "google", "anonymous"],
+  "firestore": true,
+  "rules": "firestore.rules",
+  "rulesSummary": [
+    "Responders can sign in with Email, Google, or anonymously during field emergencies.",
+    "Signed-in responders can read and log casualty assessments for Sector 04.",
+    "Casualty records and applied interventions can be updated by signed-in responders.",
+    "Admin oluwhadtosync@gmail.com has full access to manage sector records and dispatch."
+  ],
+  "serviceAccount": false
+}

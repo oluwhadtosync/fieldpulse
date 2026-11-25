@@ -1,0 +1,91 @@
+package com.example.fieldpulse.data
+
+object SampleData {
+    val initialCasualties = listOf(
+        Casualty(
+            id = "cas-01",
+            tagNumber = "FP-8412",
+            approximateAge = "Male ~38",
+            gender = "Male",
+            locationSector = "Zone B - Collapsed Bridge",
+            category = TriageCategory.IMMEDIATE,
+            chiefComplaint = "Uncontrolled femoral arterial bleed, RR 34, pale/clammy, confused",
+            respiratoryRate = 34,
+            pulsePresent = false,
+            mentalStatus = "Confused / Hypovolemic",
+            ambulatory = false,
+            nanoDirective = "CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position. Medevac Callsign Alpha-1 dispatched.",
+            timestamp = "14:02",
+            actionsApplied = listOf("CAT Tourniquet", "Pressure Dressing", "Thermal Blanket"),
+            syncState = SyncState.QUEUED_FOR_SYNC
+        ),
+        Casualty(
+            id = "cas-02",
+            tagNumber = "FP-8413",
+            approximateAge = "Female ~27",
+            gender = "Female",
+            locationSector = "Zone A - Structural Rubble",
+            category = TriageCategory.DELAYED,
+            chiefComplaint = "Open compound radius/ulna fracture with bone exposure, distal pulse palpable",
+            respiratoryRate = 22,
+            pulsePresent = true,
+            mentalStatus = "Alert & Oriented",
+            ambulatory = false,
+            nanoDirective = "Immobilize forearm with SAM splint. Moist sterile gauze over exposed bone. IV analgesia per standing protocol. Stable for ground transport.",
+            timestamp = "13:58",
+            actionsApplied = listOf("SAM Splint", "Sterile Moist Dressing"),
+            syncState = SyncState.QUEUED_FOR_SYNC
+        ),
+        Casualty(
+            id = "cas-03",
+            tagNumber = "FP-8414",
+            approximateAge = "Male ~11",
+            gender = "Male",
+            locationSector = "Zone C - Assembly Point",
+            category = TriageCategory.MINIMAL,
+            chiefComplaint = "Superficial facial lacerations and right ankle sprain, ambulatory with limp",
+            respiratoryRate = 18,
+            pulsePresent = true,
+            mentalStatus = "Alert / Crying",
+            ambulatory = true,
+            nanoDirective = "Direct to Minor Treatment Tent 2. Clean lacerations with chlorhexidine/saline. Elastic bandage for ankle. Reunification registry logged.",
+            timestamp = "13:50",
+            actionsApplied = listOf("Wound Irrigation", "Elastic Wrap"),
+            syncState = SyncState.SYNCED_TO_CLOUD
+        ),
+        Casualty(
+            id = "cas-04",
+            tagNumber = "FP-8415",
+            approximateAge = "Female ~54",
+            gender = "Female",
+            locationSector = "Zone B - Lower Basements",
+            category = TriageCategory.IMMEDIATE,
+            chiefComplaint = "Crush injury to pelvis, absent radial pulse, tachypnea RR 36, tracheal deviation",
+            respiratoryRate = 36,
+            pulsePresent = false,
+            mentalStatus = "Lethargic",
+            ambulatory = false,
+            nanoDirective = "Pelvic binder applied immediately. Urgent needle decompression right 2nd ICS. Critical trauma team standby at St. Jude Hospital.",
+            timestamp = "13:42",
+            actionsApplied = listOf("Pelvic Binder", "High Flow Oxygen"),
+            syncState = SyncState.QUEUED_FOR_SYNC
+        ),
+        Casualty(
+            id = "cas-05",
+            tagNumber = "FP-8416",
+            approximateAge = "Male ~68",
+            gender = "Male",
+            locationSector = "Zone A - Vehicle Collision",
+            category = TriageCategory.EXPECTANT,
+            chiefComplaint = "Severe blunt cranial trauma, open cranial defect, apnea after jaw-thrust, dilated unreactive pupils",
+            respiratoryRate = 0,
+            pulsePresent = false,
+            mentalStatus = "Unresponsive / GCS 3",
+            ambulatory = false,
+            nanoDirective = "Apneic post-airway maneuver. Catastrophic cranial trauma. Comfort care / Morgue staging sector marked.",
+            timestamp = "13:30",
+            actionsApplied = listOf("Airway maneuver attempted"),
+            syncState = SyncState.SYNCED_TO_CLOUD
+        )
+    )
+}

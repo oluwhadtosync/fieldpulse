@@ -1,0 +1,67 @@
+{
+ "at": 1795005872869,
+ "kind": "database",
+ "live": null,
+ "quick": true,
+ "buyers": 10,
+ "parts": {
+  "stranger": {
+   "title": "The stranger",
+   "ran": true,
+   "skipped": null,
+   "checks": [
+    {
+     "name": "“users”: only the right people see and change it",
+     "result": "pass",
+     "detail": "Each member sees only their own (its id)",
+     "fix": "",
+     "table": "users"
+    },
+    {
+     "name": "“casualties”: only the right people see and change it",
+     "result": "pass",
+     "detail": "Only the server reads and changes it",
+     "fix": "",
+     "table": "casualties"
+    }
+   ],
+   "stats": {
+    "flavour": "firebase",
+    "schema": "firestore.rules",
+    "matrix": [
+     {
+      "table": "users",
+      "owner": "its id",
+      "rls": true,
+      "stranger": {
+       "read": false,
+       "write": false
+      },
+      "other": {
+       "read": false,
+       "write": false
+      },
+      "own": {
+       "read": true
+      }
+     },
+     {
+      "table": "casualties",
+      "owner": null,
+      "rls": true,
+      "stranger": {
+       "read": false,
+       "write": false
+      },
+      "members": {
+       "write": true
+      }
+     }
+    ]
+   },
+   "score": 100
+  }
+ },
+ "score": 100,
+ "problems": []
+}
