@@ -1,0 +1,107 @@
+{
+  "app": "Fieldpulse Multiplatform",
+  "kind": "web",
+  "found": [
+    "Sign in · email & password, responder registration, instant emergency guest mode",
+    "Casualty intake modal · voice findings composer, simulation presets, START checklist",
+    "Triage roster & 48px search box · filter by tag, category cards (Immediate, Delayed, Minimal, Expectant)",
+    "Casualty detail sheet · vitals pills, 0ms nano directive, Cloud Gemini 2.5 Flash synthesis, 8 intervention tags",
+    "Sector 04 tactical map · vector SVG grid, pulsing casualty pins, interactive popup cards",
+    "AI Engine configuration · hybrid mode toggle, severed grid simulation (airplane mode), satellite burst sync"
+  ],
+  "database": "Disaster Mesh Local Cache & Node API (Firebase fieldpulse-093d)",
+  "checks": [
+    {
+      "title": "Search box and category filter toggles",
+      "note": "Verify search box filters by tag and symptoms with clear button, and summary cards toggle category filters",
+      "changed": true,
+      "parts": [
+        "Search by tag and symptoms",
+        "Clear search with X button",
+        "Filter by Immediate category",
+        "Clear active filter badge"
+      ]
+    },
+    {
+      "title": "Instant casualty intake via voice findings and field presets",
+      "note": "Test multiline intake, scenario presets, empty input validation, and 0ms triage calculation",
+      "changed": true,
+      "parts": [
+        "Submit empty findings",
+        "Select preset scenario",
+        "Type custom findings narrative",
+        "Verify priority and nano directive"
+      ]
+    },
+    {
+      "title": "Step-by-step START protocol checklist intake",
+      "note": "Toggle mobility, respiration, tachypnea, radial pulse, and mental status; verify real-time category preview and save",
+      "changed": true,
+      "parts": [
+        "Toggle ambulatory mobility",
+        "Test non-ambulatory apnea and tachypnea",
+        "Toggle radial pulse and mental status",
+        "Save verified START intake"
+      ]
+    },
+    {
+      "title": "Casualty detail sheet, Cloud Gemini synthesis, and field interventions",
+      "note": "Open casualty detail sheet, toggle interventions, and request Cloud Gemini 2.5 Flash synthesis",
+      "changed": true,
+      "parts": [
+        "Open detail sheet from card",
+        "Toggle CAT tourniquet and IV interventions",
+        "Consult Cloud Gemini synthesis",
+        "Close sheet and verify tag persistence"
+      ]
+    },
+    {
+      "title": "Sector 04 tactical map grid and interactive pins",
+      "note": "Navigate to field map, inspect zones, tap casualty pin for popup, and open full detail sheet",
+      "parts": [
+        "Switch to Sector 04 map",
+        "Tap Immediate casualty pin",
+        "Verify popup card information",
+        "Navigate to detail sheet from map"
+      ]
+    },
+    {
+      "title": "Responder registration with validation and account creation",
+      "note": "Submit sign-up with empty fields, short password, and create valid responder account",
+      "parts": [
+        "Submit empty registration form",
+        "Enter password under 6 characters",
+        "Register valid responder account",
+        "Verify responder profile view"
+      ]
+    },
+    {
+      "title": "Sign out, emergency guest sign-in, and log back in",
+      "note": "Sign out of account, deploy instant emergency guest session, and log back into registered account",
+      "parts": [
+        "Sign out of responder account",
+        "Test instant emergency guest sign-in",
+        "Log back into email account"
+      ]
+    },
+    {
+      "title": "Severed grid simulation (Airplane Mode) and satellite burst sync",
+      "note": "Toggle airplane mode in AI Engine, record intake while offline, verify QUEUED badge, and trigger satellite sync",
+      "parts": [
+        "Toggle airplane mode in AI Engine",
+        "Record casualty during offline grid",
+        "Verify QUEUED sync indicator",
+        "Disable airplane mode and trigger burst sync"
+      ]
+    },
+    {
+      "title": "Responsive navigation and screen switches",
+      "note": "Navigate between Triage Roster, Sector 04 Map, and AI Engine on both top and bottom navigation bars",
+      "parts": [
+        "Switch tabs via top navigation",
+        "Switch tabs via bottom navigation",
+        "Verify view transitions and state retention"
+      ]
+    }
+  ]
+}

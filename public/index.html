@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>FieldPulse AI — Tactical Disaster Triage & Hybrid AI Platform</title>
+  <link rel="stylesheet" href="app.css?v=2.4.0">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0369A1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="FieldPulse">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <!-- Google Identity Services (Real Google Sign-In & One Tap) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="app" class="app-container">
+    
+    <!-- Top System & Emergency Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <div class="brand-logo">
+          <span class="cross-icon">✚</span>
+          <div class="brand-titles">
+            <div class="brand-main">FieldPulse <span class="brand-med">MED</span></div>
+            <div class="brand-sub">TACTICAL DISASTER TRIAGE</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-center desk-only">
+        <nav class="top-nav">
+          <button class="nav-btn active" data-tab="triage">
+            <span class="nav-icon">🏥</span> Triage Roster
+          </button>
+          <button class="nav-btn" data-tab="map">
+            <span class="nav-icon">🗺️</span> Sector 04 Map
+          </button>
+          <button class="nav-btn" data-tab="engine">
+            <span class="nav-icon">⚙️</span> AI Logic Engine
+          </button>
+        </nav>
+      </div>
+
+      <div class="header-right">
+        <div class="status-pill mesh-pill" title="Mesh Relay active">
+          <span class="pulse-dot green"></span>
+          <span class="mesh-text">Mesh (4)</span>
+        </div>
+
+        <div class="status-pill sync-pill" id="headerSyncPill" title="Sync Status">
+          <span class="sync-icon" id="headerSyncIcon">✓</span>
+          <span class="sync-text" id="headerSyncText">In Sync</span>
+        </div>
+
+        <button class="user-pill-btn" id="openAuthBtn" aria-label="Responder Profile">
+          <span class="user-avatar">👤</span>
+          <span class="user-label" id="headerUserLabel">Login / Guest</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Stage -->
+    <main class="app-content">
+
+      <!-- ================= TAB 1: TRIAGE ROSTER ================= -->
+      <section id="view-triage" class="view-panel active">
+        
+        <!-- START Triage Summary Counts (Interactive Filters) -->
+        <div class="triage-summary-strip">
+          <div class="summary-card card-immediate" data-filter="IMMEDIATE" title="Filter Critical Patients">
+            <div class="summary-top">
+              <span class="badge-dot red"></span>
+              <span class="summary-label">Immediate</span>
+            </div>
+            <div class="summary-count" id="countImmediate">0</div>
+            <div class="summary-sub">Red • Priority 1</div>
+          </div>
+
+          <div class="summary-card card-delayed" data-filter="DELAYED" title="Filter Urgent Patients">
+            <div class="summary-top">
+              <span class="badge-dot yellow"></span>
+              <span class="summary-label">Delayed</span>
+            </div>
+            <div class="summary-count" id="countDelayed">0</div>
+            <div class="summary-sub">Yellow • Priority 2</div>
+          </div>
+
+          <div class="summary-card card-minimal" data-filter="MINIMAL" title="Filter Walking Wounded">
+            <div class="summary-top">
+              <span class="badge-dot green"></span>
+              <span class="summary-label">Minimal</span>
+            </div>
+            <div class="summary-count" id="countMinimal">0</div>
+            <div class="summary-sub">Green • Priority 3</div>
+          </div>
+
+          <div class="summary-card card-expectant" data-filter="EXPECTANT" title="Filter Palliative / Morgue">
+            <div class="summary-top">
+              <span class="badge-dot gray"></span>
+              <span class="summary-label">Expectant</span>
+            </div>
+            <div class="summary-count" id="countExpectant">0</div>
+            <div class="summary-sub">Black • Palliative</div>
+          </div>
+        </div>
+
+        <!-- Instant Intake Action Card -->
+        <div class="intake-action-card">
+          <div class="intake-card-info">
+            <div class="intake-card-title">Instant Casualty Intake</div>
+            <div class="intake-card-badges">
+              <span class="shield-tag">✈️ AIRPLANE SAFE</span>
+              <span class="latency-tag">⚡ 0ms Offline AICore</span>
+            </div>
+            <p class="intake-card-desc">Speech & wound assessment processed on-device with zero network latency. Transcribes and calculates triage priority locally.</p>
+          </div>
+          <div class="intake-card-buttons">
+            <button class="btn btn-primary" id="openVoiceIntakeBtn">
+              <span class="btn-icon">🎙️</span> Voice Triage
+            </button>
+            <button class="btn btn-secondary" id="openStartFormBtn">
+              <span class="btn-icon">📋</span> START Form
+            </button>
+          </div>
+        </div>
+
+        <!-- Roster Controls & Feed -->
+        <div class="roster-section">
+          <div class="roster-toolbar">
+            <div class="roster-title-area">
+              <h2 class="roster-title" id="rosterTitle">Field Triage Roster (0)</h2>
+              <span class="active-filter-badge" id="activeFilterBadge" style="display: none;">
+                Filtered <button class="filter-clear-btn" id="clearFilterBtn">✕</button>
+              </span>
+            </div>
+            <div class="roster-sort">
+              <span class="sort-label">Sort:</span>
+              <span class="sort-value">Urgency</span>
+            </div>
+          </div>
+
+          <!-- 48px Height Vertically Centered Search Box -->
+          <div class="search-box-wrapper">
+            <span class="search-lens-icon">🔍</span>
+            <input type="text" id="rosterSearchInput" class="search-input" placeholder="Search by tag (e.g. FP-8412) or condition..." autocomplete="off">
+            <button id="clearSearchBtn" class="search-clear-btn" style="display: none;" title="Clear search">✕</button>
+          </div>
+
+          <!-- Casualty Feed List -->
+          <div class="casualty-feed" id="casualtyFeed">
+            <!-- Dynamically populated casualty cards -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 2: SECTOR 04 MAP ================= -->
+      <section id="view-map" class="view-panel">
+        <div class="map-view-header">
+          <div class="map-title-block">
+            <div class="map-title">Sector 04 Tactical Disaster Grid</div>
+            <div class="map-subtitle">GPS Coordinates: 34.0522° N, 118.2437° W • 4.2 km² Disaster Perimeter</div>
+          </div>
+          <div class="map-legend">
+            <span class="legend-item"><span class="badge-dot red"></span> Immediate</span>
+            <span class="legend-item"><span class="badge-dot yellow"></span> Delayed</span>
+            <span class="legend-item"><span class="badge-dot green"></span> Minimal</span>
+            <span class="legend-item"><span class="badge-dot gray"></span> Expectant</span>
+          </div>
+        </div>
+
+        <div class="map-canvas-container">
+          <svg id="sectorMapSvg" viewBox="0 0 900 600" class="tactical-svg-map">
+            <!-- Grid Lines -->
+            <defs>
+              <pattern id="gridPattern" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="0.7"/>
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="#0A0F1D"/>
+            <rect width="100%" height="100%" fill="url(#gridPattern)"/>
+
+            <!-- Zones Boundaries -->
+            <polygon points="50,60 380,60 350,320 60,300" class="zone-area zone-a" />
+            <polygon points="380,60 850,60 820,340 370,330" class="zone-area zone-b" />
+            <polygon points="60,330 450,350 420,550 50,540" class="zone-area zone-c" />
+            <polygon points="480,360 860,360 840,550 460,550" class="zone-area zone-base" />
+
+            <!-- Zone Labels -->
+            <text x="80" y="95" class="zone-label-title">ZONE A</text>
+            <text x="80" y="115" class="zone-label-sub">Structural Collapse & Vehicle Pileup</text>
+
+            <text x="410" y="95" class="zone-label-title">ZONE B</text>
+            <text x="410" y="115" class="zone-label-sub">Collapsed Bridge & Subterranean Rupture</text>
+
+            <text x="80" y="380" class="zone-label-title">ZONE C</text>
+            <text x="80" y="400" class="zone-label-sub">Primary Civilian Assembly Point</text>
+
+            <text x="510" y="390" class="zone-label-title">BASE STAGING ALPHA</text>
+            <text x="510" y="410" class="zone-label-sub">Advanced Medical Post & Medevac Helipad</text>
+
+            <!-- Helipad Icon -->
+            <circle cx="680" cy="470" r="34" class="helipad-outer"/>
+            <circle cx="680" cy="470" r="28" class="helipad-inner"/>
+            <text x="680" y="478" text-anchor="middle" class="helipad-h">H</text>
+
+            <!-- Dynamic Casualty Pins Injected Here -->
+            <g id="svgPinsGroup"></g>
+          </svg>
+
+          <!-- Floating Pin Detail Card -->
+          <div class="map-popup-card" id="mapPopupCard" style="display: none;">
+            <div class="popup-header">
+              <span class="popup-tag" id="popupTag">FP-8412</span>
+              <span class="popup-priority-badge" id="popupBadge">IMMEDIATE</span>
+              <button class="popup-close" id="closePopupBtn">✕</button>
+            </div>
+            <div class="popup-demographics" id="popupDemo">Male ~38 • Zone B</div>
+            <div class="popup-complaint" id="popupComplaint">Uncontrolled femoral arterial bleed...</div>
+            <div class="popup-directive" id="popupDirective">CAT Tourniquet applied 5cm proximal.</div>
+            <button class="btn btn-sm btn-primary" id="popupViewSheetBtn">Open Full Detail Sheet</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= TAB 3: AI ENGINE CONFIG ================= -->
+      <section id="view-engine" class="view-panel">
+        <div class="engine-content-container">
+
+          <!-- Responder Identity Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">FIREBASE RESPONDER IDENTITY</span>
+              <span class="status-chip" id="engineRoleChip">EMERGENCY GUEST</span>
+            </div>
+            <div class="responder-profile-box">
+              <div class="responder-name" id="engineDisplayName">Emergency Guest Responder</div>
+              <div class="responder-meta" id="engineUserEmail">Unverified Anonymous Device Session</div>
+              <div class="responder-meta" id="engineUserPhone">Phone: Not Linked</div>
+              <div class="responder-uid" id="engineUserUid">UID: guest-field-unit</div>
+            </div>
+            <button class="btn btn-secondary btn-block mt-3" id="engineAuthBtn">
+              👤 Manage Account / Sign In with Credentials
+            </button>
+          </div>
+
+          <!-- PWA Offline Installation Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">OFFLINE PWA & DISASTER RESILIENCE</span>
+              <span class="status-chip green" id="pwaStatusChip">ACTIVE</span>
+            </div>
+            <p class="engine-card-text">
+              <strong>100% Offline Service Worker:</strong> Core triage matrices, speech recognition, and casualty rosters are cached locally on this device. The application launches with zero internet connectivity.
+            </p>
+            <button class="btn btn-primary btn-block mt-3" id="pwaInstallAppBtn">
+              📱 Install FieldPulse on Device (Add to Home Screen)
+            </button>
+          </div>
+
+          <!-- Hardware & Web AI Audit Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">ON-DEVICE AI ACCELERATION AUDIT</span>
+              <span class="status-chip green">READY</span>
+            </div>
+            <p class="engine-card-text">
+              <strong>Web Hardware Environment:</strong> Modern Chromium / Web Standards execution context.
+              On-device START decision matrices and clinical regex tokens run in sub-1ms on client threads with zero cloud dependency.
+            </p>
+            <div class="hardware-spec-grid">
+              <div class="spec-pill"><span>Engine:</span> <strong>Local Triage Logic</strong></div>
+              <div class="spec-pill"><span>Latency:</span> <strong>0ms (Zero Latency)</strong></div>
+              <div class="spec-pill"><span>Cloud Fallback:</span> <strong>Vertex AI Flash 2.5</strong></div>
+            </div>
+          </div>
+
+          <!-- Hybrid Inference Mode Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">HYBRID INFERENCE MODE</span>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <div class="toggle-title" id="hybridModeLabel">PREFER_ON_DEVICE (Gemini Nano)</div>
+                <div class="toggle-desc">Primary triage classification executed on local client. Graceful escalation to Cloud Gemini 2.5 Flash for surgical synthesis.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="preferOnDeviceToggle" checked>
+                <span class="slider round"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Simulated Airplane Mode Card -->
+          <div class="engine-card" id="airplaneCard">
+            <div class="card-header-row">
+              <span class="card-section-title">SEVERED GRID SIMULATION</span>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <div class="toggle-title">Simulate Severed Grid (Airplane Mode)</div>
+                <div class="toggle-desc">Forces 100% on-device execution. Queues all casualty intakes locally to test disaster grid offline resilience.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="airplaneModeToggle">
+                <span class="slider round"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Telemetry Benchmarks Table -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">LIVE TELEMETRY BENCHMARKS</span>
+            </div>
+            <div class="benchmark-table-wrapper">
+              <table class="benchmark-table">
+                <thead>
+                  <tr>
+                    <th>Architecture</th>
+                    <th>Latency</th>
+                    <th>Cost</th>
+                    <th>Availability</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Gemini Nano (Edge)</strong></td>
+                    <td class="text-green">0 - 42 ms</td>
+                    <td class="text-green">$0.00 / free</td>
+                    <td class="text-green">100% Offline</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Gemini 2.5 Flash (Cloud)</strong></td>
+                    <td>1,120 ms</td>
+                    <td>$0.00015</td>
+                    <td>Online Only</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Edge PII Firewall Shield Card -->
+          <div class="engine-card shield-card">
+            <div class="card-header-row">
+              <span class="shield-active-badge">SHIELD ACTIVE</span>
+              <span class="shield-title">Edge PII Firewall</span>
+            </div>
+            <p class="shield-desc">
+              Sensitive civilian personal health identifiers (names, IDs, civilian numbers) are sanitized on-device prior to telemetry transmission over satellite uplinks.
+            </p>
+          </div>
+
+          <!-- Satellite Burst Synchronization Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">SATELLITE BURST SYNCHRONIZATION</span>
+            </div>
+            <div class="sync-status-row">
+              <div class="sync-queue-count" id="burstQueueCount">0 Records Pending Uplink</div>
+              <div class="sync-cache-type">Local Cache (Firestore Relay)</div>
+            </div>
+            <button class="btn btn-primary btn-block mt-3" id="triggerBurstSyncBtn" disabled>
+              🛰️ Trigger Satellite Burst Synchronization
+            </button>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Mobile Navigation Suite -->
+    <nav class="bottom-nav mob-only">
+      <button class="bnav-btn active" data-tab="triage">
+        <span class="bnav-icon">🏥</span>
+        <span class="bnav-text">Triage</span>
+      </button>
+      <button class="bnav-btn" data-tab="map">
+        <span class="bnav-icon">🗺️</span>
+        <span class="bnav-text">Field Map</span>
+      </button>
+      <button class="bnav-btn" data-tab="engine">
+        <span class="bnav-icon">⚙️</span>
+        <span class="bnav-text">AI Engine</span>
+      </button>
+    </nav>
+
+    <!-- ================= MODALS ================= -->
+
+    <!-- 1. Voice & Findings Intake Modal -->
+    <div class="modal-backdrop" id="voiceIntakeModal" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <div class="modal-title">New Casualty Intake</div>
+            <div class="modal-subtitle">Voice Dictation & Hybrid AI Analysis</div>
+          </div>
+          <button class="modal-close-btn" data-close="voiceIntakeModal">✕</button>
+        </div>
+
+        <div class="modal-tabs">
+          <button class="mtab-btn active" id="modalTabVoice">🎙️ Voice Dictation</button>
+          <button class="mtab-btn" id="modalTabStart">📋 START Protocol</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Voice Dictation Content Area -->
+          <div id="voiceSection">
+            <div class="big-dictate-btn" id="startSpeechBtn">
+              <div class="mic-circle" id="micCircle">
+                <span id="micIcon">🎙️</span>
+              </div>
+              <div class="dictate-texts">
+                <div class="dictate-main" id="speechStatusText">TAP TO DICTATE BY VOICE</div>
+                <div class="dictate-hint">Tap to speak symptoms, breathing rate, radial pulse, or wounds</div>
+              </div>
+            </div>
+
+            <div class="form-label mt-3">Casualty Findings (Spoken or Typed):</div>
+            <textarea id="findingsTextarea" class="findings-textarea" placeholder="Spoken text appears here, or type: e.g. Male ~40, severe femoral laceration, heavy arterial bleed, RR 34, disoriented" rows="4"></textarea>
+
+            <div class="form-label mt-3">Quick Field Scenarios (1-Tap Simulation):</div>
+            <div class="presets-list">
+              <button class="preset-chip" data-text="Male ~40, severe femoral laceration, arterial spurting, RR 34, confused">
+                Male ~40, severe femoral laceration, arterial spurting, RR 34, confused
+              </button>
+              <button class="preset-chip" data-text="Female ~25, compound forearm fracture, radial pulse present, alert">
+                Female ~25, compound forearm fracture, radial pulse present, alert
+              </button>
+              <button class="preset-chip" data-text="Child ~9, superficial head cut, ambulatory and crying, breathing normal">
+                Child ~9, superficial head cut, ambulatory and crying, breathing normal
+              </button>
+              <button class="preset-chip" data-text="Male ~60, blunt chest trauma, cyanotic, apnea after jaw-thrust">
+                Male ~60, blunt chest trauma, cyanotic, apnea after jaw-thrust
+              </button>
+            </div>
+
+            <!-- Auto-Detected Network Routing Status Banner (Parity with Android IntakeDialog.kt) -->
+            <div class="routing-banner cloud" id="modalRoutingBanner">
+              <span class="badge-dot green" id="routingDot"></span>
+              <span id="routingBannerText">🌐 Vertex AI Cloud (Auto-Detected)</span>
+            </div>
+
+            <!-- Unified Hybrid AI Action Box (Parity with Android IntakeDialog.kt) -->
+            <div class="hybrid-action-box cloud mt-2" id="hybridActionBox">
+              <button class="btn-hybrid-process cloud" id="processIntakeBtn">
+                <span id="processIntakeIcon">✨</span>
+                <span id="processIntakeText">Process with Vertex AI Cloud</span>
+              </button>
+
+              <!-- Single-line Route Trail with arrows -->
+              <div class="route-trail-row" id="routeTrailRow">
+                <span class="route-pill cloud" id="routePill1">Input</span>
+                <span class="route-trail-arrow">➔</span>
+                <span class="route-pill cloud" id="routePill2">Vertex AI</span>
+                <span class="route-trail-arrow">➔</span>
+                <span class="route-pill cloud" id="routePill3">Deep Plan</span>
+                <span class="route-trail-arrow">➔</span>
+                <span class="route-pill cloud" id="routePill4">Cloud Sync</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. START Protocol Checklist Modal -->
+    <div class="modal-backdrop" id="startFormModal" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <div class="modal-title">START Protocol Assessment</div>
+            <div class="modal-subtitle">Frontline Disaster Algorithm (Step-by-Step)</div>
+          </div>
+          <button class="modal-close-btn" data-close="startFormModal">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="checklist-step">
+            <div class="step-num">Step 1: Mobility</div>
+            <div class="step-row">
+              <span class="step-label">Able to walk? (Ambulatory)</span>
+              <label class="switch">
+                <input type="checkbox" id="checkAmbulatory">
+                <span class="slider round"></span>
+              </label>
+            </div>
+          </div>
+
+          <div id="nonAmbulatorySteps">
+            <div class="checklist-step">
+              <div class="step-num">Step 2: Respiration</div>
+              <div class="step-row">
+                <span class="step-label">Breathing spontaneously?</span>
+                <label class="switch">
+                  <input type="checkbox" id="checkBreathing" checked>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+              <div class="step-row mt-2" id="rrRow">
+                <span class="step-label">Respiratory rate > 30 / min? (Tachypnea)</span>
+                <label class="switch">
+                  <input type="checkbox" id="checkTachypnea">
+                  <span class="slider round"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="checklist-step">
+              <div class="step-num">Step 3: Perfusion & Pulse</div>
+              <div class="step-row">
+                <span class="step-label">Radial pulse palpable?</span>
+                <label class="switch">
+                  <input type="checkbox" id="checkPulse" checked>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="checklist-step">
+              <div class="step-num">Step 4: Mental Status</div>
+              <div class="step-row">
+                <span class="step-label">Follows simple commands?</span>
+                <label class="switch">
+                  <input type="checkbox" id="checkMental" checked>
+                  <span class="slider round"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-label mt-3">Injury Details / Location Notes:</div>
+          <textarea id="startNotesInput" class="findings-textarea" placeholder="e.g. Zone B, vehicle collision, severe chest contusion" rows="2"></textarea>
+
+          <div class="calculated-preview-box mt-3">
+            <div class="preview-title">Real-Time START Category:</div>
+            <div class="calculated-tag" id="startCalcBadge">IMMEDIATE (Red)</div>
+          </div>
+
+          <button class="btn btn-primary btn-block mt-3" id="saveStartIntakeBtn">
+            ✓ Save Verified START Intake to Roster
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Casualty Detail Sheet Modal -->
+    <div class="modal-backdrop" id="detailSheetModal" style="display: none;">
+      <div class="modal-card modal-detail-card">
+        <div class="modal-header">
+          <div class="detail-header-left">
+            <span class="detail-badge" id="detailCategoryBadge">IMMEDIATE</span>
+            <span class="detail-tag" id="detailTagNumber">FP-8412</span>
+          </div>
+          <button class="modal-close-btn" data-close="detailSheetModal">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="detail-demographics" id="detailDemographics">Male ~38 • Zone B - Collapsed Bridge</div>
+          <div class="detail-filed-by" id="detailFiledBy">Filed by: Guest Responder</div>
+
+          <!-- Chief Complaint Card -->
+          <div class="detail-box mt-3">
+            <div class="detail-box-title">CHIEF COMPLAINT & TRAUMA SYMPTOMS</div>
+            <div class="detail-box-text" id="detailComplaintText">Uncontrolled femoral arterial bleed...</div>
+          </div>
+
+          <!-- Vitals Grid -->
+          <div class="vitals-strip mt-3">
+            <div class="vital-pill" id="vitalRrPill">
+              <span class="vp-label">Resp Rate</span>
+              <span class="vp-value" id="vitalRrValue">34 / min</span>
+            </div>
+            <div class="vital-pill" id="vitalPulsePill">
+              <span class="vp-label">Radial Pulse</span>
+              <span class="vp-value" id="vitalPulseValue">ABSENT</span>
+            </div>
+            <div class="vital-pill" id="vitalMentalPill">
+              <span class="vp-label">Mental Status</span>
+              <span class="vp-value" id="vitalMentalValue">Confused</span>
+            </div>
+          </div>
+
+          <!-- On-Device Nano Directive -->
+          <div class="detail-box nano-box mt-3">
+            <div class="detail-box-title nano-title">ON-DEVICE GEMINI NANO DIRECTIVE (0ms)</div>
+            <div class="detail-box-text nano-text" id="detailNanoText">CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position.</div>
+          </div>
+
+          <!-- Cloud Gemini 2.5 Flash Synthesis -->
+          <div class="detail-box cloud-box mt-3">
+            <div class="card-header-row">
+              <span class="cloud-box-title">CLOUD GEMINI 2.5 FLASH</span>
+              <span class="cloud-badge">VERTEX AI CLOUD</span>
+            </div>
+            <div class="cloud-synthesis-content" id="detailCloudText">
+              Live Cloud Gemini analysis has not been requested yet. Escalate this critical casualty to Cloud Gemini for deep surgical threat analysis and fluid resuscitation (TXA).
+            </div>
+            <button class="btn btn-purple btn-block mt-3" id="escalateCloudBtn">
+              ✨ Consult Cloud Gemini 2.5 Flash
+            </button>
+          </div>
+
+          <!-- Field Interventions Checklist -->
+          <div class="form-label mt-4">Field Interventions Applied:</div>
+          <div class="interventions-checklist" id="interventionsChecklist">
+            <!-- Dynamically populated toggle chips -->
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Responder Auth & Profile Modal (Parity with Android AuthDialog.kt) -->
+    <div class="modal-backdrop" id="authModal" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <div class="modal-title" id="authModalTitle">Responder Account</div>
+            <div class="modal-subtitle" id="authModalSubtitle">Firebase Auth • Sector 04 Incident Mesh</div>
+          </div>
+          <button class="modal-close-btn" data-close="authModal">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Top View Switcher: Intakes vs Account (matches Android AuthDialog) -->
+          <div class="auth-top-switcher" id="authTopSwitcher">
+            <button class="top-switch-btn" id="switchIntakesTab">
+              💬 Intakes (<span id="authIntakesCount">10</span>)
+            </button>
+            <button class="top-switch-btn active" id="switchProfileTab">
+              <span id="authProfileTabLabel">👤 Guest Profile</span>
+            </button>
+          </div>
+
+          <!-- TAB 0: FILED AI INTAKES LIST VIEW -->
+          <div id="authIntakesView" style="display: none;">
+            <div class="intakes-search-row">
+              <span class="intakes-search-icon">🔍</span>
+              <input type="text" id="authIntakesSearchInput" class="text-input intakes-search-input" placeholder="Search by tag (e.g. FP-8412)...">
+            </div>
+            <div class="auth-intakes-list mt-2" id="authIntakesList">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+
+          <!-- TAB 1: RESPONDER ACCOUNT & AUTH FORM VIEW -->
+          <div id="authAccountView">
+            <!-- State A: Already Signed In Profile -->
+            <div id="authProfileView" style="display: none;">
+              <div class="profile-badge-row">
+                <span class="status-chip green" id="profBadge">🛡️ VERIFIED RESPONDER</span>
+                <span class="live-sync-indicator"><span class="pulse-dot green"></span> Live Sync</span>
+              </div>
+              <div class="prof-name mt-2" id="profName">Responder</div>
+              <div class="prof-email" id="profEmail">responder@fieldpulse.org</div>
+              <div class="prof-phone mt-1" id="profPhone" style="display: none;"></div>
+              <div class="prof-uid" id="profUid">UID: -</div>
+              <div class="prof-provider mt-1" id="profProvider">Provider: -</div>
+
+              <div class="linked-intakes-box mt-3">
+                <div class="linked-intakes-title">Cloud Mesh Status</div>
+                <div class="linked-intakes-text" id="profLinkedCasualtiesText">All local casualties linked to verified incident record.</div>
+              </div>
+
+              <button class="btn btn-danger btn-block mt-4" id="signOutBtn">
+                🚪 Sign Out / Switch Account
+              </button>
+            </div>
+
+            <!-- State B: Login & Sign Up Forms (matches Android screenshots 1 & 2) -->
+            <div id="authFormView">
+              <!-- Yellow Guest Alert Banner -->
+              <div class="auth-guest-alert-banner" id="authGuestAlertBanner">
+                <div class="guest-alert-left">
+                  <span class="guest-alert-icon">⚡</span>
+                  <span class="guest-alert-title">Guest Field Mode Active</span>
+                </div>
+                <div class="guest-alert-count" id="guestLinkCountText">10 casualties to link</div>
+              </div>
+
+              <!-- Auth Mode Tabs: Sign In / Create Account -->
+              <div class="auth-tabs" id="authModeTabs">
+                <button class="atab-btn active" id="tabSignIn">Sign In</button>
+                <button class="atab-btn" id="tabRegister">Create Account</button>
+              </div>
+
+              <!-- GOOGLE SIGN IN / SIGN UP BUTTON (Exact Google G Canvas/SVG) -->
+              <button class="google-auth-btn mt-3" id="googleAuthBtn" type="button">
+                <svg class="google-logo-svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" fill="#FBBC05"/>
+                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" fill="#EA4335"/>
+                </svg>
+                <div class="google-btn-content">
+                  <span class="google-btn-title" id="googleBtnTitle">Sign In with Google</span>
+                  <span class="google-btn-sub" id="googleBtnSub" style="display: none;">Quick signup • Finalize with name & phone</span>
+                </div>
+              </button>
+
+              <!-- OR DIVIDER -->
+              <div class="auth-divider mt-3">
+                <div class="divider-line"></div>
+                <span class="divider-text" id="authDividerText">or sign in with email</span>
+                <div class="divider-line"></div>
+              </div>
+
+              <!-- Error Banner -->
+              <div class="auth-error-banner" id="authErrorBanner" style="display: none;">
+                <span id="authErrorMsg">Please enter email and password</span>
+              </div>
+
+              <!-- Register Extra Fields: Name & Phone Number -->
+              <div id="regExtraFields" style="display: none;">
+                <div class="form-label mt-2">Responder Full Name *</div>
+                <input type="text" id="authNameInput" class="text-input" placeholder="Your full name">
+
+                <div class="form-label mt-2">Phone Number *</div>
+                <input type="tel" id="authPhoneInput" class="text-input" placeholder="Your phone number">
+              </div>
+
+              <div class="form-label mt-2">Responder Email *</div>
+              <input type="email" id="authEmailInput" class="text-input" placeholder="medic@disaster-relief.org">
+
+              <div class="form-label mt-2">Password *</div>
+              <div class="password-row-wrap">
+                <input type="password" id="authPasswordInput" class="text-input" placeholder="Min 6 characters">
+              </div>
+              <div class="forgot-pw-row mt-1" id="forgotPwRow">
+                <button type="button" class="btn-link-action" id="forgotPwBtn">Forgot password?</button>
+              </div>
+
+              <button class="btn btn-primary btn-block mt-3" id="authSubmitBtn">
+                Sign In with Email
+              </button>
+
+              <!-- Currently in Guest Mode Banner (matches screenshot) -->
+              <div class="guest-status-card mt-3" id="guestStatusCard">
+                <div class="guest-bolt-circle">⚡</div>
+                <div class="guest-status-info">
+                  <div class="guest-status-title" id="guestStatusTitle">Currently in Guest Mode</div>
+                  <div class="guest-status-sub" id="guestStatusSub">Field triage active • Sign up above to link casualties</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- State D: Email Verification Screen via Google Identity Platform -->
+            <div id="emailVerifyView" style="display: none;">
+              <div class="verify-header">
+                <div class="verify-badge">GOOGLE IDENTITY PLATFORM</div>
+                <div class="verify-title mt-1">Verify Your Email Address</div>
+                <div class="verify-subtitle">An official verification link was dispatched by Google to:</div>
+                <div class="verify-email-pill mt-2" id="verifyTargetEmail">medic@disaster-relief.org</div>
+              </div>
+
+              <!-- Official Google Verification Notice -->
+              <div class="verify-sent-notice mt-3" id="verifySentNoticeBox">
+                <span class="vsn-icon">📬</span>
+                <div class="vsn-content">
+                  <div class="vsn-title">Check Your Email Inbox & Spam</div>
+                  <div class="vsn-desc">
+                    Google has sent an official verification link from <strong>noreply@fieldpulse-093d.firebaseapp.com</strong>.
+                    <br><br>
+                    <strong>1.</strong> Open your email inbox and tap the verification link.
+                    <br>
+                    <strong>2.</strong> Return here and click <strong>Check & Activate</strong> below (or wait for auto-detection).
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live Polling Status Pill -->
+              <div class="verify-live-status mt-3" id="verifyLiveStatus">
+                <span class="pulse-dot green"></span>
+                <span id="verifyLiveStatusText">Listening for Google verification confirmation...</span>
+              </div>
+
+              <div class="auth-error-banner" id="verifyCodeErrorBanner" style="display: none;">
+                <span id="verifyCodeErrorMsg">Email not yet verified. Please tap the verification link in the email from Google and try again.</span>
+              </div>
+
+              <button class="btn btn-primary btn-block mt-3" id="confirmVerifyCodeBtn">
+                ✓ I Have Verified My Email (Check & Activate)
+              </button>
+
+              <div class="verify-resend-row mt-3">
+                <span class="resend-label">Didn't receive email?</span>
+                <button type="button" class="btn-resend" id="resendCodeBtn">Resend Verification Email</button>
+                <span class="resend-timer" id="resendTimerText">in 45s</span>
+              </div>
+
+              <button class="btn btn-secondary btn-block mt-2" id="backFromVerifyBtn">
+                ← Back to Edit Details
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="app.js?v=2.4.0"></script>
+</body>
+</html>

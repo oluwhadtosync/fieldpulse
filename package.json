@@ -1,0 +1,12 @@
+{
+  "name": "fieldpulse-multiplatform",
+  "version": "1.0.0",
+  "description": "FieldPulse AI - Multi-Platform Tactical Emergency Disaster Triage & Hybrid AI Platform",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "serve": "node server.js",
+    "preview": "node server.js"
+  }
+}

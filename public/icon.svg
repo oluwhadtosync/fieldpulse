@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#0369A1"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <!-- App Background Shield -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  <!-- Tactical White Card Base -->
+  <rect x="96" y="96" width="320" height="320" rx="64" fill="#FFFFFF" filter="url(#shadow)"/>
+  <!-- Emergency Medical Cross -->
+  <path d="M 224 140 L 288 140 A 10 10 0 0 1 298 150 L 298 224 L 372 224 A 10 10 0 0 1 382 234 L 382 278 A 10 10 0 0 1 372 288 L 298 288 L 298 362 A 10 10 0 0 1 288 372 L 224 372 A 10 10 0 0 1 214 362 L 214 288 L 140 288 A 10 10 0 0 1 130 278 L 130 234 A 10 10 0 0 1 140 224 L 214 224 L 214 150 A 10 10 0 0 1 224 140 Z" fill="#DC2626"/>
+  <!-- Central Pulse Indicator -->
+  <circle cx="256" cy="256" r="16" fill="#FFFFFF"/>
+</svg>
