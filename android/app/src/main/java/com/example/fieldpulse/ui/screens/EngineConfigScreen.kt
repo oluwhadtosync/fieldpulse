@@ -12,11 +12,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.fieldpulse.AppCheckInitializer
+import com.example.fieldpulse.AppCheckState
+import com.example.fieldpulse.AppCheckStatusTracker
 import com.example.fieldpulse.data.AICoreDetector
 import com.example.fieldpulse.data.AICoreStatus
 import com.example.fieldpulse.data.HybridTriageAI
@@ -244,7 +250,12 @@ fun EngineConfigScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Firebase App Check Configuration & Judge Verification Card
+            // Firebase App Check Configuration & Diagnostic Card
+            val appCheckState = AppCheckStatusTracker.state
+            val debugToken = AppCheckStatusTracker.debugSecretToken
+            val clipboardManager = LocalClipboardManager.current
+            var copiedNotification by remember { mutableStateOf(false) }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -257,42 +268,124 @@ fun EngineConfigScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "FIREBASE APP CHECK ATTESTATION",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            color = MedicalPrimaryDark,
-                            letterSpacing = 0.5.sp
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "FIREBASE APP CHECK ATTESTATION",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = MedicalPrimaryDark,
+                                letterSpacing = 0.5.sp
+                            )
+                            Text(
+                                text = "Play Integrity & Debug Token Verification",
+                                fontSize = 11.sp,
+                                color = MedicalTextSecondary
+                            )
+                        }
+
+                        val (statusText, statusBg, statusColor) = when (appCheckState) {
+                            is AppCheckState.Verified -> Triple("VERIFIED", Color(0xFFDCFCE7), Color(0xFF15803D))
+                            is AppCheckState.Failed -> Triple("FAILED", Color(0xFFFEE2E2), Color(0xFFB91C1C))
+                            is AppCheckState.Checking -> Triple("CHECKING...", Color(0xFFF1F5F9), Color(0xFF475569))
+                        }
+
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFDCFCE7))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(statusBg)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "ACTIVE",
-                                fontSize = 9.sp,
+                                text = statusText,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
-                                color = Color(0xFF15803D)
+                                color = statusColor
                             )
                         }
                     }
 
+                    if (appCheckState is AppCheckState.Failed) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Failure Reason: ${appCheckState.reason}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFB91C1C)
+                        )
+                    }
+
+                    // Debug secret token display & copy button (debug builds only)
+                    if (com.example.fieldpulse.BuildConfig.DEBUG && !debugToken.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFF8FAFC))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Debug Secret Token",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MedicalNavy
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(debugToken))
+                                            copiedNotification = true
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.height(28.dp)
+                                    ) {
+                                        Text(
+                                            text = if (copiedNotification) "✓ Copied!" else "Copy Token",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = debugToken,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Color(0xFF334155)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Register in Firebase Console › App Check › Apps › FieldPulse (preview) › Manage debug tokens.",
+                                    fontSize = 10.sp,
+                                    color = MedicalTextSecondary,
+                                    lineHeight = 14.sp
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "How Hackathon Judges Get App Check Working:",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MedicalNavy
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "• Debug / Preview Build (.preview):\n  The debug build installs DebugAppCheckProviderFactory. On startup, it automatically logs a debug secret token in Logcat (tag: 'FieldPulseAppCheck'). Copy this token and register it under Firebase Console › App Check › Apps › FieldPulse (preview) › Manage debug tokens.\n\n• Release Build (Build APK):\n  Uses Play Integrity Provider. Play Integrity requires the release APK's signing certificate SHA-256 fingerprint registered in the Firebase Console under Project Settings › Your Apps / Play Integrity.",
-                        fontSize = 11.5.sp,
-                        color = MedicalTextPrimary,
-                        lineHeight = 16.sp
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = {
+                                AppCheckInitializer.checkToken(context)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("🔄 Re-verify App Check", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
 
@@ -394,8 +487,8 @@ fun EngineConfigScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            val onDeviceLatencyText = HybridTriageAI.shared.lastOnDeviceLatencyMs?.let { "${it} ms" } ?: "42 ms (nominal)"
-            val cloudLatencyText = HybridTriageAI.shared.lastCloudLatencyMs?.let { "${it} ms" } ?: "780 ms (nominal)"
+            val onDeviceLatencyText = HybridTriageAI.shared.lastOnDeviceLatencyMs?.let { "${it} ms" } ?: "Not measured yet"
+            val cloudLatencyText = HybridTriageAI.shared.lastCloudLatencyMs?.let { "${it} ms" } ?: "Not measured yet"
             val cloudAvailability = if (airplaneModeSimulated) {
                 "GRID SEVERED"
             } else if (!isDeviceOnline) {

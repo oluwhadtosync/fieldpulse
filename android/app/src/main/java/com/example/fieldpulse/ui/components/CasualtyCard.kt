@@ -41,16 +41,23 @@ fun CasualtyCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Urgency Pill
+            // Urgency Pill (Grey PENDING CONFIRMATION badge until confirmed)
+            val isPending = casualty.needsConfirmation
+            val pillBg = if (isPending) Color(0xFFF1F5F9) else casualty.category.bgTint
+            val pillBorder = if (isPending) Color(0xFFCBD5E1) else Color.Transparent
+            val pillColor = if (isPending) Color(0xFF64748B) else casualty.category.color
+            val pillText = if (isPending) "PENDING CONFIRMATION" else casualty.category.badgeLabel
+
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .background(casualty.category.bgTint)
+                    .background(pillBg)
+                    .then(if (isPending) Modifier.border(1.dp, pillBorder, RoundedCornerShape(20.dp)) else Modifier)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = casualty.category.badgeLabel,
-                    color = casualty.category.color,
+                    text = pillText,
+                    color = pillColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 0.5.sp
@@ -185,7 +192,7 @@ fun CasualtyCard(
             InferenceEngineType.CLOUD_GEMINI -> "AI PROTOCOL DIRECTIVE"
             InferenceEngineType.UNKNOWN -> "UNKNOWN ENGINE DIRECTIVE"
         }
-        val directiveLatency = if (casualty.intakeLatencyMs > 0) "${casualty.intakeLatencyMs}ms" else "0ms Offline"
+        val directiveLatency = if (casualty.intakeLatencyMs > 0) "${casualty.intakeLatencyMs}ms" else ""
 
         Box(
             modifier = Modifier
@@ -207,12 +214,14 @@ fun CasualtyCard(
                         color = MedicalPrimaryDark,
                         letterSpacing = 0.5.sp
                     )
-                    Text(
-                        text = directiveLatency,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0369A1)
-                    )
+                    if (directiveLatency.isNotBlank()) {
+                        Text(
+                            text = directiveLatency,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0369A1)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(3.dp))
                 Text(

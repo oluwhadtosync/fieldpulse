@@ -745,6 +745,9 @@ fun AuthDialog(
                                     ) { success, err ->
                                         isGoogleLoading = false
                                         if (success) {
+                                            if (err != null) {
+                                                android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_LONG).show()
+                                            }
                                             onAuthSuccess()
                                             onDismiss()
                                         } else if (err != null) {
@@ -912,6 +915,9 @@ fun AuthDialog(
                                     ) { success, err ->
                                         isLoading = false
                                         if (success) {
+                                            if (err != null) {
+                                                android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_LONG).show()
+                                            }
                                             onAuthSuccess()
                                             onDismiss()
                                         } else {
@@ -922,6 +928,9 @@ fun AuthDialog(
                                     FirebaseSyncManager.signInWithEmail(email.trim(), password.trim()) { success, err ->
                                         isLoading = false
                                         if (success) {
+                                            if (err != null) {
+                                                android.widget.Toast.makeText(context, err, android.widget.Toast.LENGTH_LONG).show()
+                                            }
                                             onAuthSuccess()
                                             onDismiss()
                                         } else {

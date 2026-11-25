@@ -44,16 +44,20 @@ fun TriageScreen(
     var showIntakeDialog by remember { mutableStateOf(false) }
     var intakeInitialTab by remember { mutableIntStateOf(0) }
 
-    val immediateCount = casualties.count { it.category == TriageCategory.IMMEDIATE }
-    val delayedCount = casualties.count { it.category == TriageCategory.DELAYED }
-    val minimalCount = casualties.count { it.category == TriageCategory.MINIMAL }
-    val expectantCount = casualties.count { it.category == TriageCategory.EXPECTANT }
+    val immediateCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.IMMEDIATE }
+    val delayedCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.DELAYED }
+    val minimalCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.MINIMAL }
+    val expectantCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.EXPECTANT }
+    val pendingCount = casualties.count { it.needsConfirmation }
     val queuedSyncCount = casualties.count { it.syncState == com.example.fieldpulse.data.SyncState.QUEUED_FOR_SYNC }
 
     val filteredList = if (selectedCategoryFilter == null) {
-        casualties.sortedBy { it.category.priorityCode }
+        casualties.sortedWith(
+            compareBy<Casualty> { if (it.needsConfirmation) 0 else 1 }
+                .thenBy { it.category.priorityCode }
+        )
     } else {
-        casualties.filter { it.category == selectedCategoryFilter }
+        casualties.filter { !it.needsConfirmation && it.category == selectedCategoryFilter }
     }
 
     Scaffold(
@@ -85,6 +89,7 @@ fun TriageScreen(
                     delayedCount = delayedCount,
                     minimalCount = minimalCount,
                     expectantCount = expectantCount,
+                    pendingCount = pendingCount,
                     selectedCategory = selectedCategoryFilter,
                     onSelectCategory = { selectedCategoryFilter = it }
                 )

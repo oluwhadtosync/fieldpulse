@@ -9,9 +9,23 @@
       "googleSignIn": {
         "oAuthBrandDisplayName": "FieldPulse AI",
         "authorizedRedirectUris": [
-          "https:\/\/fieldpulse-093d.firebaseapp.com\/__\/auth\/handler"
+          "https://fieldpulse-093d.firebaseapp.com/__/auth/handler"
         ]
       }
     }
+  },
+  "hosting": {
+    "public": "web/public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
   }
 }

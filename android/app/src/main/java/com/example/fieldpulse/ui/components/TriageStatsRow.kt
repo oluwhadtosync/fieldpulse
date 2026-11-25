@@ -23,6 +23,7 @@ fun TriageStatsRow(
     delayedCount: Int,
     minimalCount: Int,
     expectantCount: Int,
+    pendingCount: Int = 0,
     selectedCategory: TriageCategory?,
     onSelectCategory: (TriageCategory?) -> Unit
 ) {
@@ -53,6 +54,37 @@ fun TriageStatsRow(
                     color = MedicalPrimary,
                     modifier = Modifier.clickable { onSelectCategory(null) }
                 )
+            }
+        }
+
+        if (pendingCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFF1F5F9))
+                    .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "⏳ PENDING CONFIRMATION",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF64748B)
+                    )
+                    Text(
+                        text = "$pendingCount record${if (pendingCount > 1) "s" else ""}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF475569)
+                    )
+                }
             }
         }
 

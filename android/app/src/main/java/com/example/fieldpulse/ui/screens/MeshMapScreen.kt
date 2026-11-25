@@ -42,10 +42,25 @@ fun MeshMapScreen(
 ) {
     var selectedZone by remember { mutableStateOf<String?>("Zone B") }
 
+    val zoneACasualties = casualties.filter { it.locationSector.contains("Zone A") }
+    val zoneBCasualties = casualties.filter { it.locationSector.contains("Zone B") }
+    val zoneCCasualties = casualties.filter { it.locationSector.contains("Zone C") }
+
+    val zoneAImm = zoneACasualties.count { !it.needsConfirmation && it.category == TriageCategory.IMMEDIATE }
+    val zoneADel = zoneACasualties.count { !it.needsConfirmation && it.category == TriageCategory.DELAYED }
+    val zoneBImm = zoneBCasualties.count { !it.needsConfirmation && it.category == TriageCategory.IMMEDIATE }
+    val zoneBDel = zoneBCasualties.count { !it.needsConfirmation && it.category == TriageCategory.DELAYED }
+    val zoneCImm = zoneCCasualties.count { !it.needsConfirmation && it.category == TriageCategory.IMMEDIATE }
+    val zoneCDel = zoneCCasualties.count { !it.needsConfirmation && it.category == TriageCategory.DELAYED }
+
+    val zoneAPending = zoneACasualties.count { it.needsConfirmation }
+    val zoneBPending = zoneBCasualties.count { it.needsConfirmation }
+    val zoneCPending = zoneCCasualties.count { it.needsConfirmation }
+
     val zones = listOf(
-        SectorZone("Zone A", "North Wall Collapse • 1 Immediate, 1 Delayed", 1, 1),
-        SectorZone("Zone B", "Bridge Collapse & Basements • 2 Immediate (Air Evac Zone)", 2, 0, isMedevacLZ = true),
-        SectorZone("Zone C", "Civic Assembly Green • Minor Treatment Tent", 0, 1)
+        SectorZone("Zone A", "North Wall Collapse • $zoneAImm Immediate, $zoneADel Delayed" + if (zoneAPending > 0) " ($zoneAPending Pending)" else "", zoneAImm, zoneADel),
+        SectorZone("Zone B", "Bridge Collapse & Basements • $zoneBImm Immediate (Air Evac Zone)" + if (zoneBPending > 0) " ($zoneBPending Pending)" else "", zoneBImm, zoneBDel, isMedevacLZ = true),
+        SectorZone("Zone C", "Civic Assembly Green • Minor Treatment Tent" + if (zoneCPending > 0) " ($zoneCPending Pending)" else "", zoneCImm, zoneCDel)
     )
 
     Scaffold(
@@ -151,8 +166,8 @@ fun MeshMapScreen(
                 SectorPin(
                     modifier = Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 30.dp),
                     label = "Zone A",
-                    badgeColor = TriageYellow,
-                    badgeText = "2 Casualties",
+                    badgeColor = if (zoneAPending > 0 && zoneAImm == 0) Color(0xFF64748B) else if (zoneAImm > 0) TriageRed else TriageYellow,
+                    badgeText = if (zoneAPending > 0) "$zoneAPending PENDING" else "${zoneACasualties.size} Casualties",
                     isSelected = selectedZone == "Zone A",
                     onClick = { selectedZone = "Zone A" }
                 )
@@ -160,8 +175,8 @@ fun MeshMapScreen(
                 SectorPin(
                     modifier = Modifier.align(Alignment.Center).padding(bottom = 20.dp),
                     label = "Zone B (MEDEVAC LZ)",
-                    badgeColor = TriageRed,
-                    badgeText = "3 CRITICAL",
+                    badgeColor = if (zoneBImm > 0) TriageRed else if (zoneBPending > 0) Color(0xFF64748B) else TriageYellow,
+                    badgeText = if (zoneBImm > 0) "$zoneBImm CRITICAL" else if (zoneBPending > 0) "$zoneBPending PENDING" else "${zoneBCasualties.size} Casualties",
                     isSelected = selectedZone == "Zone B",
                     onClick = { selectedZone = "Zone B" }
                 )
@@ -169,8 +184,8 @@ fun MeshMapScreen(
                 SectorPin(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 24.dp),
                     label = "Zone C (Assembly)",
-                    badgeColor = TriageGreen,
-                    badgeText = "Minor Triage",
+                    badgeColor = if (zoneCPending > 0 && zoneCImm == 0) Color(0xFF64748B) else if (zoneCImm > 0) TriageRed else TriageGreen,
+                    badgeText = if (zoneCPending > 0) "$zoneCPending PENDING" else "Minor Triage",
                     isSelected = selectedZone == "Zone C",
                     onClick = { selectedZone = "Zone C" }
                 )
@@ -185,7 +200,7 @@ fun MeshMapScreen(
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "● Red: Immediate  ● Yellow: Delayed  ● Green: Minimal",
+                        text = "● Red: Immediate  ● Yellow: Delayed  ● Green: Minimal  ● Grey: Pending",
                         color = Color(0xFF94A3B8),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold

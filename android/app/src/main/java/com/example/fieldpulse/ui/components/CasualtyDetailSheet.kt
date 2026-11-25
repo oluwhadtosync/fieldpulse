@@ -71,15 +71,22 @@ fun CasualtyDetailSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val isPending = casualty.needsConfirmation
+                        val pillBg = if (isPending) Color(0xFFF1F5F9) else casualty.category.bgTint
+                        val pillBorder = if (isPending) Color(0xFFCBD5E1) else Color.Transparent
+                        val pillColor = if (isPending) Color(0xFF64748B) else casualty.category.color
+                        val pillText = if (isPending) "PENDING CONFIRMATION" else casualty.category.badgeLabel
+
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(casualty.category.bgTint)
+                                .background(pillBg)
+                                .then(if (isPending) Modifier.border(1.dp, pillBorder, RoundedCornerShape(12.dp)) else Modifier)
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = casualty.category.badgeLabel,
-                                color = casualty.category.color,
+                                text = pillText,
+                                color = pillColor,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Black
                             )

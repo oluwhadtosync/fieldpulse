@@ -96,15 +96,17 @@ object FirebaseSyncManager {
                 val authCredential = GoogleAuthProvider.getCredential(idToken, null)
 
                 val current = auth.currentUser
-                val previousGuestUid = if (current != null && current.isAnonymous) current.uid else null
+                val wasAnonymous = current != null && current.isAnonymous
+                var guestRecordsKeptWithGuest = false
 
                 // If currently an anonymous guest, attempt to link the account first so the UID is preserved
-                val user: FirebaseUser = if (current != null && current.isAnonymous) {
+                val user: FirebaseUser = if (wasAnonymous && current != null) {
                     try {
                         val linkResult = current.linkWithCredential(authCredential).awaitResult()
                         linkResult.user ?: current
                     } catch (e: Exception) {
                         Log.w(TAG, "linkWithCredential failed: ${e.message}, falling back to signInWithCredential")
+                        guestRecordsKeptWithGuest = true
                         val signResult = auth.signInWithCredential(authCredential).awaitResult()
                         signResult.user ?: throw e
                     }
@@ -126,7 +128,7 @@ object FirebaseSyncManager {
                             email = email,
                             photoUrl = photoUrl,
                             isNewSignUp = true,
-                            previousGuestUid = previousGuestUid
+                            previousGuestUid = if (guestRecordsKeptWithGuest) null else user.uid
                         )
                     )
                 } else {
@@ -136,21 +138,10 @@ object FirebaseSyncManager {
                             val existingPhone = snapshot.getString("phone")
                             val existingName = snapshot.getString("name")
                             if (snapshot.exists() && !existingPhone.isNullOrBlank()) {
-                                // Already finalized with name & phone
-                                if (previousGuestUid != null) {
-                                    transferGuestCasualties(
-                                        previousGuestUid,
-                                        user.uid,
-                                        existingName ?: googleName,
-                                        existingPhone
-                                    )
-                                    onCasualtiesTransferred(
-                                        previousGuestUid,
-                                        user.uid,
-                                        existingName ?: googleName
-                                    )
-                                }
-                                onResult(true, null)
+                                val infoMsg = if (guestRecordsKeptWithGuest) {
+                                    "Signed in to existing account. Guest records stay with the guest session."
+                                } else null
+                                onResult(true, infoMsg)
                             } else {
                                 // First time or phone number missing: finalize with name and phone number
                                 onNeedsFinalization(
@@ -160,7 +151,7 @@ object FirebaseSyncManager {
                                         email = email,
                                         photoUrl = photoUrl,
                                         isNewSignUp = false,
-                                        previousGuestUid = previousGuestUid
+                                        previousGuestUid = if (guestRecordsKeptWithGuest) null else user.uid
                                     )
                                 )
                             }
@@ -174,7 +165,7 @@ object FirebaseSyncManager {
                                     email = email,
                                     photoUrl = photoUrl,
                                     isNewSignUp = false,
-                                    previousGuestUid = previousGuestUid
+                                    previousGuestUid = if (guestRecordsKeptWithGuest) null else user.uid
                                 )
                             )
                         }
@@ -230,10 +221,6 @@ object FirebaseSyncManager {
                     .build()
                 pending.user.updateProfile(profileUpdates)
 
-                if (pending.previousGuestUid != null) {
-                    transferGuestCasualties(pending.previousGuestUid, uid, finalName, finalPhone)
-                    onCasualtiesTransferred(pending.previousGuestUid, uid, finalName)
-                }
                 onResult(true, null)
             }
             .addOnFailureListener { e ->
@@ -257,18 +244,29 @@ object FirebaseSyncManager {
 
     fun signInWithEmail(email: String, pass: String, onResult: (Boolean, String?) -> Unit) {
         val current = auth.currentUser
-        val previousGuestUid = if (current != null && current.isAnonymous) current.uid else null
+        val wasAnonymous = current != null && current.isAnonymous
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, pass)
 
-        auth.signInWithEmailAndPassword(email, pass)
-            .addOnSuccessListener { authResult ->
-                val newUid = authResult.user?.uid
-                if (previousGuestUid != null && newUid != null && previousGuestUid != newUid) {
-                    val responderName = authResult.user?.displayName ?: email.substringBefore("@")
-                    transferGuestCasualties(previousGuestUid, newUid, responderName, "")
+        if (wasAnonymous && current != null) {
+            current.linkWithCredential(credential)
+                .addOnSuccessListener {
+                    onResult(true, null)
                 }
-                onResult(true, null)
-            }
-            .addOnFailureListener { onResult(false, it.localizedMessage) }
+                .addOnFailureListener { linkError ->
+                    // Account already exists: sign in normally and notify user
+                    auth.signInWithEmailAndPassword(email, pass)
+                        .addOnSuccessListener {
+                            onResult(true, "Signed in to existing account. Guest records stay with the guest session.")
+                        }
+                        .addOnFailureListener { signInError ->
+                            onResult(false, linkError.localizedMessage ?: signInError.localizedMessage)
+                        }
+                }
+        } else {
+            auth.signInWithEmailAndPassword(email, pass)
+                .addOnSuccessListener { onResult(true, null) }
+                .addOnFailureListener { onResult(false, it.localizedMessage) }
+        }
     }
 
     fun signUpWithEmail(email: String, pass: String, onResult: (Boolean, String?) -> Unit) {
@@ -286,14 +284,15 @@ object FirebaseSyncManager {
         onResult: (Boolean, String?) -> Unit
     ) {
         val current = auth.currentUser
-        val previousGuestUid = current?.uid ?: "guest"
+        val wasAnonymous = current != null && current.isAnonymous
 
-        fun saveProfileAndTransfer(uid: String, userEmail: String) {
+        fun saveProfile(user: FirebaseUser, infoMsg: String? = null) {
+            val uid = user.uid
             val profile = mapOf(
                 "uid" to uid,
                 "name" to name,
                 "phone" to phone,
-                "email" to userEmail,
+                "email" to email,
                 "role" to "Field Responder",
                 "authProvider" to "email",
                 "finalized" to true,
@@ -304,75 +303,46 @@ object FirebaseSyncManager {
             val profileUpdates = UserProfileChangeRequest.Builder()
                 .setDisplayName(name)
                 .build()
-            auth.currentUser?.updateProfile(profileUpdates)
-
-            transferGuestCasualties(previousGuestUid, uid, name, phone)
-            onCasualtiesTransferred(previousGuestUid, uid, name)
-            onResult(true, null)
+            user.updateProfile(profileUpdates)
+            onResult(true, infoMsg)
         }
 
-        if (current != null && current.isAnonymous) {
-            val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, pass)
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, pass)
+
+        if (wasAnonymous && current != null) {
             current.linkWithCredential(credential)
                 .addOnSuccessListener { linkResult ->
-                    val user = linkResult.user
-                    val uid = user?.uid ?: previousGuestUid
-                    saveProfileAndTransfer(uid, email)
+                    val user = linkResult.user ?: current
+                    saveProfile(user, null)
                 }
                 .addOnFailureListener { linkError ->
-                    Log.w(TAG, "Link with credential failed (${linkError.message}), creating fresh account")
-                    auth.createUserWithEmailAndPassword(email, pass)
+                    Log.w(TAG, "Link with credential failed (${linkError.message}), signing in to existing account")
+                    auth.signInWithEmailAndPassword(email, pass)
                         .addOnSuccessListener { authResult ->
-                            val uid = authResult.user?.uid ?: ""
-                            saveProfileAndTransfer(uid, email)
+                            val user = authResult.user
+                            if (user != null) {
+                                saveProfile(user, "Signed in to existing account. Guest records stay with the guest session.")
+                            } else {
+                                onResult(true, "Signed in to existing account. Guest records stay with the guest session.")
+                            }
                         }
-                        .addOnFailureListener { createError ->
-                            onResult(false, createError.localizedMessage)
+                        .addOnFailureListener { _ ->
+                            onResult(false, linkError.localizedMessage ?: "Sign up failed")
                         }
                 }
         } else {
             auth.createUserWithEmailAndPassword(email, pass)
                 .addOnSuccessListener { authResult ->
-                    val uid = authResult.user?.uid ?: ""
-                    saveProfileAndTransfer(uid, email)
+                    val user = authResult.user
+                    if (user != null) {
+                        saveProfile(user, null)
+                    } else {
+                        onResult(true, null)
+                    }
                 }
                 .addOnFailureListener { createError ->
                     onResult(false, createError.localizedMessage)
                 }
-        }
-    }
-
-    fun transferGuestCasualties(
-        oldGuestUid: String,
-        newUid: String,
-        responderName: String,
-        responderPhone: String
-    ) {
-        try {
-            firestore.collection("casualties")
-                .whereEqualTo("filedByUid", oldGuestUid)
-                .get()
-                .addOnSuccessListener { snapshot ->
-                    if (snapshot != null && !snapshot.isEmpty) {
-                        val batch = firestore.batch()
-                        for (doc in snapshot.documents) {
-                            batch.update(
-                                doc.reference,
-                                mapOf(
-                                    "filedByUid" to newUid,
-                                    "filedByName" to responderName,
-                                    "filedByPhone" to responderPhone
-                                )
-                            )
-                        }
-                        batch.commit()
-                            .addOnSuccessListener {
-                                Log.d(TAG, "Successfully transferred ${snapshot.size()} guest casualties to $newUid")
-                            }
-                    }
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error transferring guest casualties", e)
         }
     }
 
@@ -423,29 +393,38 @@ object FirebaseSyncManager {
             }
     }
 
-    fun startRealtimeListener(onCasualtiesUpdated: (List<Casualty>) -> Unit) {
+    fun startRealtimeListener(
+        onError: ((String) -> Unit)? = null,
+        onCasualtiesUpdated: (List<Casualty>) -> Unit
+    ) {
         listenerRegistration?.remove()
         try {
-            listenerRegistration = firestore.collection("casualties")
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.w(TAG, "Listen failed", error)
-                        return@addSnapshotListener
-                    }
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            doc.data?.let {
-                                val hasPending = doc.metadata.hasPendingWrites()
-                                Casualty.fromMap(doc.id, it, hasPendingWrites = hasPending)
-                            }
-                        }
-                        if (list.isNotEmpty()) {
-                            onCasualtiesUpdated(list)
-                        }
-                    }
+            val user = auth.currentUser
+            val query = if (user == null || user.isAnonymous) {
+                val uid = user?.uid ?: ""
+                firestore.collection("casualties").whereEqualTo("filedByUid", uid)
+            } else {
+                firestore.collection("casualties")
+            }
+            listenerRegistration = query.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "Firestore listen error: ${error.code} - ${error.localizedMessage}", error)
+                    onError?.invoke("Firestore listen error: ${error.localizedMessage ?: error.code.name}")
+                    return@addSnapshotListener
                 }
+                if (snapshot != null) {
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        doc.data?.let {
+                            val hasPending = doc.metadata.hasPendingWrites()
+                            Casualty.fromMap(doc.id, it, hasPendingWrites = hasPending)
+                        }
+                    }
+                    onCasualtiesUpdated(list)
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error starting snapshot listener", e)
+            onError?.invoke("Snapshot listener error: ${e.localizedMessage}")
         }
     }
 
@@ -462,17 +441,27 @@ object FirebaseSyncManager {
             }
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    val currentUid = auth.currentUser?.uid ?: ""
                     // PII Redaction on-device before writing to Firestore (skipped if already redacted)
-                    val sanitized = if (!casualty.piiRedactionEngine.isNullOrBlank()) {
+                    val base = if (!casualty.piiRedactionEngine.isNullOrBlank()) {
                         casualty
                     } else {
                         HybridTriageAI.shared.sanitizeCasualtyForCloud(casualty)
                     }
+                    val sanitized = if (currentUid.isNotBlank() && (base.filedByUid == "guest_field_unit" || base.filedByUid.isBlank())) {
+                        base.copy(filedByUid = currentUid)
+                    } else {
+                        base
+                    }
                     firestore.collection("casualties").document(sanitized.id)
                         .set(sanitized.toMap())
                         .addOnSuccessListener { onComplete(true) }
-                        .addOnFailureListener { onComplete(false) }
+                        .addOnFailureListener { e ->
+                            Log.e(TAG, "Failed to upload casualty: ${e.localizedMessage}", e)
+                            onComplete(false)
+                        }
                 } catch (e: Exception) {
+                    Log.e(TAG, "Error in uploadCasualty: ${e.localizedMessage}", e)
                     onComplete(false)
                 }
             }
@@ -487,16 +476,22 @@ object FirebaseSyncManager {
             }
             CoroutineScope(Dispatchers.IO).launch {
                 try {
+                    val currentUid = auth.currentUser?.uid ?: ""
                     val toSync = casualties.filter { it.syncState == SyncState.QUEUED_FOR_SYNC }
                     if (toSync.isEmpty()) {
                         onComplete(0)
                         return@launch
                     }
                     val sanitizedList = toSync.map { cas ->
-                        if (!cas.piiRedactionEngine.isNullOrBlank()) {
+                        val base = if (!cas.piiRedactionEngine.isNullOrBlank()) {
                             cas
                         } else {
                             HybridTriageAI.shared.sanitizeCasualtyForCloud(cas)
+                        }
+                        if (currentUid.isNotBlank() && (base.filedByUid == "guest_field_unit" || base.filedByUid.isBlank())) {
+                            base.copy(filedByUid = currentUid)
+                        } else {
+                            base
                         }
                     }
                     val batch = firestore.batch()
@@ -508,25 +503,37 @@ object FirebaseSyncManager {
                         .addOnSuccessListener {
                             onComplete(sanitizedList.size)
                         }
-                        .addOnFailureListener {
+                        .addOnFailureListener { e ->
+                            Log.e(TAG, "Failed burstSync batch: ${e.localizedMessage}", e)
                             onComplete(0)
                         }
                 } catch (e: Exception) {
+                    Log.e(TAG, "Error in burstSync: ${e.localizedMessage}", e)
                     onComplete(0)
                 }
             }
         }
     }
 
-    fun loadAllCasualtiesFromCloud(onLoaded: (List<Casualty>) -> Unit) {
+    fun loadAllCasualtiesFromCloud(
+        onError: ((String) -> Unit)? = null,
+        onLoaded: (List<Casualty>) -> Unit
+    ) {
         ensureAuth { success ->
             if (!success) {
+                onError?.invoke("Authentication failed")
                 onLoaded(emptyList())
                 return@ensureAuth
             }
             try {
-                firestore.collection("casualties")
-                    .get()
+                val user = auth.currentUser
+                val query = if (user == null || user.isAnonymous) {
+                    val uid = user?.uid ?: ""
+                    firestore.collection("casualties").whereEqualTo("filedByUid", uid)
+                } else {
+                    firestore.collection("casualties")
+                }
+                query.get()
                     .addOnSuccessListener { snapshot ->
                         if (snapshot != null) {
                             val list = snapshot.documents.mapNotNull { doc ->
@@ -540,10 +547,14 @@ object FirebaseSyncManager {
                             onLoaded(emptyList())
                         }
                     }
-                    .addOnFailureListener {
+                    .addOnFailureListener { error ->
+                        Log.e(TAG, "Failed to load casualties from cloud: ${error.localizedMessage}", error)
+                        onError?.invoke("Firestore load error: ${error.localizedMessage}")
                         onLoaded(emptyList())
                     }
             } catch (e: Exception) {
+                Log.e(TAG, "Exception loading casualties from cloud: ${e.localizedMessage}", e)
+                onError?.invoke("Error loading casualties: ${e.localizedMessage}")
                 onLoaded(emptyList())
             }
         }

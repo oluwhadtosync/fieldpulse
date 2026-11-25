@@ -102,7 +102,7 @@ cd fieldpulse/web
 npm install
 npm run serve
 ```
-Open `http://localhost:3000` in Google Chrome.
+Open `http://localhost:5000` in Google Chrome.
 
 ### Configuration
 1. Open [`web/public/firebase-config.js`](web/public/firebase-config.js).
@@ -115,17 +115,11 @@ Open `http://localhost:3000` in Google Chrome.
 FieldPulse enforces strict Firebase App Check attestation across all operations:
 
 ### Web App Check (Localhost Debug Token)
-1. Open Chrome DevTools (`F12` $\rightarrow$ Console) when visiting `http://localhost:3000`.
-2. Look for the logged message:
-   ```text
-   [FieldPulse App Check] Localhost environment detected.
-   FIREBASE_APPCHECK_DEBUG_TOKEN is active.
-   Debug token: XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
-   ```
-3. Copy this token. In the [Firebase Console](https://console.firebase.google.com/):
-   - Navigate to **App Check** $\rightarrow$ **Apps** $\rightarrow$ Select your Web App.
-   - Click **Manage debug tokens** $\rightarrow$ **Add debug token** $\rightarrow$ Paste token.
-4. Refresh the page: the header status chip will turn green (**`PROTECTED`**).
+1. On `http://localhost:5000`, open the **AI Logic Engine** tab (`⚙️`).
+2. In the **Localhost App Check Debug Token** section, paste the debug token UUID you created in the [Firebase Console](https://console.firebase.google.com/):
+   - Navigate to **App Check** $\rightarrow$ **Apps** $\rightarrow$ Click **⋮** $\rightarrow$ **Manage debug tokens** $\rightarrow$ **Add debug token**.
+3. Click **Save & Reload**: the token is saved to `localStorage` (`fp_appcheck_debug_token`) and App Check attests as **`VERIFIED`**.
+4. On cloud hosts (e.g. `https://fieldpulse-web-948323998513.europe-west1.run.app`), reCAPTCHA Enterprise attestation runs automatically.
 
 ### Android App Check
 - **Debug Builds**: The app initializes `DebugAppCheckProviderFactory`, which outputs a debug token to Logcat (`tag: DebugAppCheckProvider`). Add this token under your Android app in Firebase Console.

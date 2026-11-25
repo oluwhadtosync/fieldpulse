@@ -84,6 +84,8 @@ fun App() {
     var selectedCasualtyForDetail by remember { mutableStateOf<Casualty?>(null) }
     var showAuthDialog by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(FirebaseAuth.getInstance().currentUser) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var firestoreErrorMessage by remember { mutableStateOf<String?>(null) }
 
     val isOffline = airplaneModeSimulated || !isOnline
 
@@ -97,28 +99,48 @@ fun App() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        FirebaseSyncManager.ensureAuth()
-        FirebaseSyncManager.loadAllCasualtiesFromCloud { cloudList ->
-            if (cloudList.isNotEmpty()) {
-                val currentList = casualties
-                val localIds = currentList.map { it.id }.toSet()
-                val newFromCloud = cloudList.filter { it.id !in localIds }
-                val merged = currentList.map { local ->
-                    cloudList.find { it.id == local.id } ?: local
-                } + newFromCloud
-                casualties = merged
-            }
+    LaunchedEffect(firestoreErrorMessage) {
+        firestoreErrorMessage?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            firestoreErrorMessage = null
         }
-        FirebaseSyncManager.startRealtimeListener { cloudList ->
-            if (cloudList.isNotEmpty()) {
-                val currentList = casualties
-                val localIds = currentList.map { it.id }.toSet()
-                val newFromCloud = cloudList.filter { it.id !in localIds }
-                val merged = currentList.map { local ->
-                    cloudList.find { it.id == local.id } ?: local
-                } + newFromCloud
-                casualties = merged
+    }
+
+    LaunchedEffect(currentUser?.uid, currentUser?.isAnonymous) {
+        FirebaseSyncManager.ensureAuth { success ->
+            if (success) {
+                FirebaseSyncManager.loadAllCasualtiesFromCloud(
+                    onError = { err ->
+                        android.util.Log.e("FieldPulse", "Firestore load error: $err")
+                        firestoreErrorMessage = err
+                    }
+                ) { cloudList ->
+                    if (cloudList.isNotEmpty()) {
+                        val currentList = casualties
+                        val localIds = currentList.map { it.id }.toSet()
+                        val newFromCloud = cloudList.filter { it.id !in localIds }
+                        val merged = currentList.map { local ->
+                            cloudList.find { it.id == local.id } ?: local
+                        } + newFromCloud
+                        casualties = merged
+                    }
+                }
+                FirebaseSyncManager.startRealtimeListener(
+                    onError = { err ->
+                        android.util.Log.e("FieldPulse", "Firestore realtime error: $err")
+                        firestoreErrorMessage = err
+                    }
+                ) { cloudList ->
+                    if (cloudList.isNotEmpty()) {
+                        val currentList = casualties
+                        val localIds = currentList.map { it.id }.toSet()
+                        val newFromCloud = cloudList.filter { it.id !in localIds }
+                        val merged = currentList.map { local ->
+                            cloudList.find { it.id == local.id } ?: local
+                        } + newFromCloud
+                        casualties = merged
+                    }
+                }
             }
         }
     }
@@ -127,6 +149,7 @@ fun App() {
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             BottomNavigationBar(
                 selectedTab = selectedTab,

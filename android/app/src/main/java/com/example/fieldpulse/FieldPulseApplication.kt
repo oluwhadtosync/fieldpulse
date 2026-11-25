@@ -12,6 +12,8 @@ class FieldPulseApplication : Application() {
         super.onCreate()
         FirebaseApp.initializeApp(this)
         AppCheckInitializer.initialize(this)
-        com.example.fieldpulse.data.TriageEngine.runSelfChecks()
+        if (BuildConfig.DEBUG) {
+            com.example.fieldpulse.data.TriageEngine.runSelfChecks()
+        }
     }
 }
