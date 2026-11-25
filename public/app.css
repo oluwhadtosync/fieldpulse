@@ -846,8 +846,50 @@ body {
 }
 
 .status-chip.green {
-  background: var(--triage-green-bg);
-  color: var(--triage-green);
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.status-chip.red {
+  background: #FEE2E2;
+  color: #B91C1C;
+}
+
+.status-chip.yellow {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.status-chip.blue {
+  background: #E0F2FE;
+  color: #0369A1;
+}
+
+.demo-tag, .sync-pill.demo-pill {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px dashed #94A3B8;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.sync-pill.failed-pill {
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid #FCA5A5;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.debug-token-box {
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
 }
 
 .responder-name { font-size: 16px; font-weight: 800; color: var(--med-navy); }

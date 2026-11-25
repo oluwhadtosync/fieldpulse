@@ -129,10 +129,9 @@
           <div class="intake-card-info">
             <div class="intake-card-title">Instant Casualty Intake</div>
             <div class="intake-card-badges">
-              <span class="shield-tag">✈️ AIRPLANE SAFE</span>
-              <span class="latency-tag">⚡ 0ms Offline AICore</span>
+              <span class="latency-tag" id="intakeEngineSummaryBadge">Firebase AI Logic</span>
             </div>
-            <p class="intake-card-desc">Speech & wound assessment processed on-device with zero network latency. Transcribes and calculates triage priority locally.</p>
+            <p class="intake-card-desc">Speech &amp; clinical intake structured via Firebase AI Logic. Transcribes and calculates START triage priority.</p>
           </div>
           <div class="intake-card-buttons">
             <button class="btn btn-primary" id="openVoiceIntakeBtn">
@@ -280,17 +279,22 @@
           <!-- Hardware & Web AI Audit Card -->
           <div class="engine-card">
             <div class="card-header-row">
-              <span class="card-section-title">ON-DEVICE AI ACCELERATION AUDIT</span>
-              <span class="status-chip green" id="nanoStatusChip">DETECTING...</span>
+              <span class="card-section-title">ON-DEVICE AI ACCELERATION</span>
+              <span class="status-chip" id="nanoStatusChip">CHECKING...</span>
             </div>
             <p class="engine-card-text">
-              <strong>Web Hardware Environment:</strong> Modern Chromium / Web Standards execution context.
-              Chrome built-in Gemini Nano and on-device START decision matrices run on client threads with zero cloud dependency.
+              <strong>Chrome Built-in Gemini Nano:</strong> Executes triage parsing and zero-knowledge PII redaction locally in the browser via Firebase AI Logic. Chrome requires a user interaction to initiate on-device model provisioning.
             </p>
             <div class="hardware-spec-grid">
               <div class="spec-pill"><span>Engine:</span> <strong id="specEngineName">Firebase AI Logic</strong></div>
               <div class="spec-pill"><span>On-Device Nano:</span> <strong id="specNanoStatus">Checking...</strong></div>
-              <div class="spec-pill"><span>Cloud Fallback:</span> <strong>Gemini 2.5 Flash</strong></div>
+              <div class="spec-pill"><span>Status:</span> <strong id="specNanoDetail">Checking...</strong></div>
+            </div>
+            <div class="mt-3" id="onDeviceActionContainer">
+              <button class="btn btn-primary btn-block" id="enableOnDeviceAiBtn">
+                ⚡ Enable On-Device AI (Download Gemini Nano)
+              </button>
+              <div class="status-message-text mt-2 text-center" id="onDeviceStatusText" style="font-size: 0.85rem; color: var(--text-sub);">Checking browser capabilities...</div>
             </div>
           </div>
 
@@ -298,21 +302,35 @@
           <div class="engine-card">
             <div class="card-header-row">
               <span class="card-section-title">FIREBASE APP CHECK SECURITY</span>
-              <span class="status-chip green" id="appCheckStatusChip">PROTECTED</span>
+              <span class="status-chip" id="appCheckStatusChip">CHECKING...</span>
             </div>
             <p class="engine-card-text">
-              <strong>reCAPTCHA Enterprise & Localhost Debug Token:</strong> Secures client-side Firebase AI Logic models and Cloud Firestore directly in the browser against scraping and replay abuse.
+              <strong>reCAPTCHA Enterprise &amp; Localhost Debug Token:</strong> Secures client-side Firebase AI Logic models and Cloud Firestore directly in the browser against scraping and replay abuse.
             </p>
             <div class="hardware-spec-grid">
-              <div class="spec-pill"><span>Provider:</span> <strong>reCAPTCHA Enterprise</strong></div>
-              <div class="spec-pill"><span>Localhost Mode:</span> <strong>Debug Token Active</strong></div>
-              <div class="spec-pill"><span>Backend Protection:</span> <strong>App Check Bound</strong></div>
+              <div class="spec-pill"><span>Provider:</span> <strong id="appCheckProviderText">reCAPTCHA Enterprise</strong></div>
+              <div class="spec-pill"><span>Status:</span> <strong id="appCheckDetailStatus">Checking...</strong></div>
+              <div class="spec-pill"><span>Protection:</span> <strong>App Check Bound</strong></div>
             </div>
-            <div class="code-instructions-box mt-3">
-              <div class="code-box-title">Localhost Debug Token Instructions:</div>
-              <div class="code-box-desc">When developing locally on <code>localhost:5000</code>, check DevTools Console for your debug token:</div>
-              <code class="code-snippet">App Check debug token: [YOUR-TOKEN]</code>
-              <div class="code-box-desc mt-1">Register it in Firebase Console &rarr; App Check &rarr; Apps &rarr; Manage debug tokens.</div>
+            <div class="code-instructions-box mt-3" id="appCheckInstructionsBox">
+              <div class="code-box-title">App Check Status &amp; Instructions:</div>
+              <div class="code-box-desc" id="appCheckInstructionsDesc">
+                Attestation protects client-side Firestore and Gemini calls.
+              </div>
+              <div id="localhostDebugTokenSection" style="display: none;" class="mt-3">
+                <div class="code-box-title" style="color: var(--accent);">Localhost App Check Debug Token:</div>
+                <div class="code-box-desc mb-2">
+                  Paste the debug token UUID from Firebase Console &rarr; App Check &rarr; Apps &rarr; Manage debug tokens:
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <input type="text" id="appCheckDebugTokenInput" class="form-input" style="flex: 1; font-family: monospace; font-size: 0.85rem;" placeholder="e.g. 12345678-abcd-1234-abcd-1234567890ab">
+                  <button class="btn btn-primary" id="saveDebugTokenBtn" style="white-space: nowrap; padding: 6px 14px;">Save &amp; Reload</button>
+                </div>
+                <div id="debugTokenSaveFeedback" class="mt-1" style="font-size: 0.8rem; color: #10b981; display: none;">✓ Token saved. Reloading...</div>
+                <div class="code-box-desc mt-2" style="font-size: 0.75rem; color: var(--text-sub);">
+                  Token is saved in browser <code>localStorage</code> (<code style="color: var(--accent);">fp_appcheck_debug_token</code>) for <code id="currentHostDisplay">localhost</code> only; never committed.
+                </div>
+              </div>
             </div>
           </div>
 
@@ -367,15 +385,15 @@
                 </thead>
                 <tbody>
                   <tr>
-                    <td><strong>Gemini Nano (Edge)</strong></td>
-                    <td class="text-green" id="benchNanoLatency">0 - 42 ms</td>
-                    <td class="text-green">$0.00 / free</td>
-                    <td class="text-green">100% Offline</td>
+                    <td><strong>Gemini Nano (On-Device)</strong></td>
+                    <td class="text-green" id="benchNanoLatency">Measured per call</td>
+                    <td class="text-green">$0.00 / local</td>
+                    <td class="text-green">Offline Capable</td>
                   </tr>
                   <tr>
                     <td><strong>Gemini 2.5 Flash (Cloud)</strong></td>
-                    <td id="benchCloudLatency">780 ms</td>
-                    <td>App Check Secured</td>
+                    <td id="benchCloudLatency">Measured per call</td>
+                    <td>App Check Bound</td>
                     <td id="benchCloudAvailability">Available</td>
                   </tr>
                 </tbody>
@@ -633,7 +651,7 @@
 
           <!-- On-Device Nano Directive -->
           <div class="detail-box nano-box mt-3">
-            <div class="detail-box-title nano-title">ON-DEVICE GEMINI NANO DIRECTIVE (0ms)</div>
+            <div class="detail-box-title nano-title" id="detailNanoTitle">ON-DEVICE TRIAGE DIRECTIVE</div>
             <div class="detail-box-text nano-text" id="detailNanoText">CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position.</div>
           </div>
 

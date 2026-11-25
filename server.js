@@ -25,12 +25,30 @@ const MIME_TYPES = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'microphone=(self)',
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://accounts.google.com https://www.google.com https://www.google.com/recaptcha/ https://www.recaptcha.net",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net",
+    "frame-src 'self' https://accounts.google.com https://www.google.com https://recaptcha.google.com https://www.recaptcha.net",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: https://*.googleusercontent.com https://www.gstatic.com",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'"
+  ].join('; ')
+};
+
 function sendJson(res, statusCode, data) {
   const jsonStr = JSON.stringify(data);
   res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(jsonStr),
-    'X-Content-Type-Options': 'nosniff'
+    'Content-Length': Buffer.byteLength(jsonStr)
   });
   res.end(jsonStr);
 }
@@ -42,13 +60,13 @@ function serveStaticFile(req, res, filePath) {
       const fallbackPath = path.join(PUBLIC_DIR, 'index.html');
       fs.readFile(fallbackPath, (fallbackErr, content) => {
         if (fallbackErr) {
-          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
           return res.end('404 Not Found');
         }
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'Content-Type': 'text/html; charset=utf-8',
-          'Content-Length': Buffer.byteLength(content),
-          'X-Content-Type-Options': 'nosniff'
+          'Content-Length': Buffer.byteLength(content)
         });
         res.end(content);
       });
@@ -63,10 +81,10 @@ function serveStaticFile(req, res, filePath) {
     const cacheControl = isCode ? 'no-cache, must-revalidate' : 'public, max-age=86400';
 
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'Content-Type': contentType,
       'Content-Length': stats.size,
-      'Cache-Control': cacheControl,
-      'X-Content-Type-Options': 'nosniff'
+      'Cache-Control': cacheControl
     });
 
     const stream = fs.createReadStream(filePath);
@@ -84,7 +102,7 @@ const server = http.createServer((req, res) => {
 
   // Ensure filePath stays within PUBLIC_DIR
   if (!filePath.startsWith(PUBLIC_DIR)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('403 Forbidden');
   }
 
@@ -93,7 +111,7 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, {
       status: 'ok',
       service: 'FieldPulse AI Multi-Platform Static Server',
-      version: '3.0.0',
+      version: '3.1.0',
       hybridEngine: 'Firebase AI Logic (Client-Side Gemini Nano + Cloud Gemini 2.5 Flash)',
       architecture: '#BuildHybridAI Standards Compliant',
       timestamp: new Date().toISOString()

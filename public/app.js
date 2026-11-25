@@ -17,6 +17,7 @@ import {
   updateProfile,
   signInWithCredential,
   GoogleAuthProvider,
+  EmailAuthProvider,
   signOut,
   onAuthStateChanged,
   sendEmailVerification,
@@ -32,7 +33,9 @@ import {
   setDoc,
   getDocs,
   onSnapshot,
-  writeBatch
+  writeBatch,
+  query,
+  where
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import {
   getAI,
@@ -48,53 +51,168 @@ import { firebaseConfig, recaptchaSiteKey } from './firebase-config.js';
 // --- 1. FIREBASE INITIALIZATION & SECURITY (APP CHECK) ---
 const firebaseApp = initializeApp(firebaseConfig);
 
+const isLocalhost = typeof window !== 'undefined' && (
+  location.hostname === 'localhost' ||
+  location.hostname === '127.0.0.1' ||
+  location.hostname === '[::1]'
+);
+
+// Detect placeholder values in firebase-config.js
+function isPlaceholderConfig() {
+  const isKeyPlaceholder = !recaptchaSiteKey ||
+    recaptchaSiteKey.startsWith('6Ld_fieldpulse') ||
+    recaptchaSiteKey.includes('TODO') ||
+    recaptchaSiteKey.length < 20;
+
+  const isAppIdPlaceholder = !firebaseConfig.appId ||
+    firebaseConfig.appId.endsWith('fieldpulse-web-client') ||
+    firebaseConfig.appId.includes('TODO') ||
+    !/^[0-9]+:[0-9]+:web:[0-9a-fA-F]{8,}$/.test(firebaseConfig.appId);
+
+  return { isKeyPlaceholder, isAppIdPlaceholder };
+}
+
+let appCheckInstance = null;
+let appCheckStatus = {
+  state: 'UNCONFIGURED', // 'VERIFIED' | 'FAILED' | 'UNCONFIGURED'
+  reason: '',
+  provider: 'None'
+};
+
 // Helper to display clear on-screen error if App Check fails
 function showAppCheckError(msg) {
   console.error('[FieldPulse App Check Error]:', msg);
   const banner = document.getElementById('appCheckErrorBanner');
   const msgEl = document.getElementById('appCheckErrorMessage');
-  const chip = document.getElementById('appCheckStatusChip');
   if (banner && msgEl) {
     msgEl.textContent = msg;
     banner.style.display = 'flex';
   }
+}
+
+function updateAppCheckUI() {
+  const chip = document.getElementById('appCheckStatusChip');
+  const providerText = document.getElementById('appCheckProviderText');
+  const detailStatus = document.getElementById('appCheckDetailStatus');
+  const instructionsDesc = document.getElementById('appCheckInstructionsDesc');
+  const localhostSection = document.getElementById('localhostDebugTokenSection');
+  const hostDisplay = document.getElementById('currentHostDisplay');
+
+  if (providerText) providerText.textContent = appCheckStatus.provider;
+
   if (chip) {
-    chip.className = 'status-chip red';
-    chip.textContent = 'ATTESTATION FAILED';
+    if (appCheckStatus.state === 'VERIFIED') {
+      chip.className = 'status-chip green';
+      chip.textContent = 'VERIFIED';
+    } else if (appCheckStatus.state === 'FAILED') {
+      chip.className = 'status-chip red';
+      chip.textContent = 'FAILED';
+    } else {
+      chip.className = 'status-chip yellow';
+      chip.textContent = 'NOT CONFIGURED';
+    }
+  }
+
+  if (detailStatus) {
+    if (appCheckStatus.state === 'VERIFIED') {
+      detailStatus.textContent = 'Verified (Attestation Active)';
+      detailStatus.className = 'text-green';
+    } else if (appCheckStatus.state === 'FAILED') {
+      detailStatus.textContent = `Failed: ${appCheckStatus.reason || 'Verification rejected'}`;
+      detailStatus.className = 'text-red';
+    } else {
+      detailStatus.textContent = `Not configured (${appCheckStatus.reason || 'Awaiting credentials'})`;
+      detailStatus.className = 'text-amber';
+    }
+  }
+
+  if (isLocalhost) {
+    if (localhostSection) localhostSection.style.display = 'block';
+    if (hostDisplay) hostDisplay.textContent = window.location.host;
+    if (instructionsDesc) {
+      instructionsDesc.innerHTML = `Localhost environment detected on <code>http://${window.location.host}</code>. Register a debug token in Firebase Console &rarr; App Check &rarr; Apps &rarr; Manage debug tokens, then paste it below.`;
+    }
+  } else {
+    if (localhostSection) localhostSection.style.display = 'none';
+    if (instructionsDesc) {
+      instructionsDesc.innerHTML = `Cloud host detected on <code>https://${window.location.host}</code>. App Check uses reCAPTCHA Enterprise attestation against registered web domains.`;
+    }
   }
 }
 
-// Firebase App Check with reCAPTCHA Enterprise & Localhost Debug Token
-if (typeof window !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-  console.info(`%c[FieldPulse App Check] Localhost environment detected.
-FIREBASE_APPCHECK_DEBUG_TOKEN is active.
-Check console above for your debug token and add it to your project in:
-Firebase Console -> App Check -> Apps -> Manage debug tokens.`, 'color: #0284c7; font-weight: bold;');
-}
+function initAppCheck() {
+  const { isKeyPlaceholder, isAppIdPlaceholder } = isPlaceholderConfig();
 
-let appCheckInstance = null;
-try {
-  appCheckInstance = initializeAppCheck(firebaseApp, {
-    provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
-    isTokenAutoRefreshEnabled: true
-  });
+  if (isLocalhost) {
+    appCheckStatus.provider = 'Debug Token (Localhost)';
+    const storedToken = localStorage.getItem('fp_appcheck_debug_token');
 
-  // Verify App Check token acquisition immediately; show clear on-screen error if attestation fails
-  getToken(appCheckInstance, false)
-    .then(() => {
-      console.info('[FieldPulse App Check] Token verified successfully.');
-      const chip = document.getElementById('appCheckStatusChip');
-      if (chip) {
-        chip.className = 'status-chip green';
-        chip.textContent = 'PROTECTED';
+    if (storedToken && storedToken.trim()) {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = storedToken.trim();
+      try {
+        appCheckInstance = initializeAppCheck(firebaseApp, {
+          provider: new ReCaptchaEnterpriseProvider(isKeyPlaceholder ? '6Le-placeholder-debug' : recaptchaSiteKey),
+          isTokenAutoRefreshEnabled: true
+        });
+
+        getToken(appCheckInstance, false)
+          .then(() => {
+            appCheckStatus.state = 'VERIFIED';
+            appCheckStatus.reason = 'Localhost debug token verified successfully';
+            updateAppCheckUI();
+          })
+          .catch((err) => {
+            appCheckStatus.state = 'FAILED';
+            appCheckStatus.reason = err.message || 'Token verification rejected';
+            showAppCheckError(`App Check token verification failed: ${appCheckStatus.reason}`);
+            updateAppCheckUI();
+          });
+      } catch (err) {
+        appCheckStatus.state = 'FAILED';
+        appCheckStatus.reason = err.message || 'Initialization failed';
+        showAppCheckError(`App Check init error: ${appCheckStatus.reason}`);
+        updateAppCheckUI();
       }
-    })
-    .catch(err => {
-      showAppCheckError(`Token verification failed: ${err.message || err}. Add localhost debug token or register site key in Firebase Console.`);
-    });
-} catch (e) {
-  showAppCheckError(`App Check initialization failed: ${e.message || e}`);
+    } else {
+      appCheckStatus.state = 'UNCONFIGURED';
+      appCheckStatus.reason = 'No debug token in localStorage. Paste your Firebase debug token below.';
+      updateAppCheckUI();
+    }
+  } else {
+    appCheckStatus.provider = 'reCAPTCHA Enterprise';
+    if (isKeyPlaceholder || isAppIdPlaceholder) {
+      appCheckStatus.state = 'UNCONFIGURED';
+      appCheckStatus.reason = isKeyPlaceholder ? 'reCAPTCHA site key placeholder in firebase-config.js' : 'Web appId placeholder in firebase-config.js';
+      console.warn('[FieldPulse App Check] Placeholder config detected. App Check not configured.');
+      updateAppCheckUI();
+      return;
+    }
+
+    try {
+      appCheckInstance = initializeAppCheck(firebaseApp, {
+        provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+
+      getToken(appCheckInstance, false)
+        .then(() => {
+          appCheckStatus.state = 'VERIFIED';
+          appCheckStatus.reason = 'reCAPTCHA Enterprise token verified';
+          updateAppCheckUI();
+        })
+        .catch((err) => {
+          appCheckStatus.state = 'FAILED';
+          appCheckStatus.reason = err.message || 'reCAPTCHA attestation rejected';
+          showAppCheckError(`App Check verification failed: ${appCheckStatus.reason}`);
+          updateAppCheckUI();
+        });
+    } catch (e) {
+      appCheckStatus.state = 'FAILED';
+      appCheckStatus.reason = e.message || 'Initialization error';
+      showAppCheckError(`App Check initialization failed: ${appCheckStatus.reason}`);
+      updateAppCheckUI();
+    }
+  }
 }
 
 // Firebase Auth & Firestore with offline persistentLocalCache
@@ -137,6 +255,7 @@ const onDeviceOnlyModel = getGenerativeModel(ai, {
 });
 
 // --- 2. DATA MODELS & INITIAL SEED CASUALTIES ---
+// Local-only demonstration data; marked as DEMO DATA and never synced to Firestore
 const INITIAL_CASUALTIES = [
   {
     id: "cas-01",
@@ -154,8 +273,8 @@ const INITIAL_CASUALTIES = [
     ambulatory: false,
     nanoDirective: "CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position. Medevac Priority 1.",
     cloudSynthesis: null,
-    filedByUid: "guest_field_unit",
-    filedByName: "Guest Responder",
+    filedByUid: "demo_unit",
+    filedByName: "Tactical Demo Unit",
     timestamp: "14:02",
     actionsApplied: ["CAT Tourniquet Applied", "Pressure Bandage Applied"],
     syncState: "SYNCED_TO_CLOUD",
@@ -164,7 +283,8 @@ const INITIAL_CASUALTIES = [
     synthesisEngine: null,
     synthesisLatencyMs: null,
     piiRedacted: false,
-    piiRedactionEngine: null
+    piiRedactionEngine: null,
+    isDemoData: true
   },
   {
     id: "cas-02",
@@ -182,8 +302,8 @@ const INITIAL_CASUALTIES = [
     ambulatory: false,
     nanoDirective: "Immobilize forearm with SAM splint. Sterile gauze over bone. IV analgesia. Ground transport staging.",
     cloudSynthesis: null,
-    filedByUid: "guest_field_unit",
-    filedByName: "Guest Responder",
+    filedByUid: "demo_unit",
+    filedByName: "Tactical Demo Unit",
     timestamp: "13:58",
     actionsApplied: ["Rigid Splint Applied"],
     syncState: "SYNCED_TO_CLOUD",
@@ -192,7 +312,8 @@ const INITIAL_CASUALTIES = [
     synthesisEngine: null,
     synthesisLatencyMs: null,
     piiRedacted: false,
-    piiRedactionEngine: null
+    piiRedactionEngine: null,
+    isDemoData: true
   },
   {
     id: "cas-03",
@@ -210,8 +331,8 @@ const INITIAL_CASUALTIES = [
     ambulatory: true,
     nanoDirective: "Direct to Minor Treatment Area Green. Clean abrasions with saline. Elastic compression bandage. Log tag.",
     cloudSynthesis: null,
-    filedByUid: "guest_field_unit",
-    filedByName: "Guest Responder",
+    filedByUid: "demo_unit",
+    filedByName: "Tactical Demo Unit",
     timestamp: "13:50",
     actionsApplied: [],
     syncState: "SYNCED_TO_CLOUD",
@@ -220,7 +341,8 @@ const INITIAL_CASUALTIES = [
     synthesisEngine: null,
     synthesisLatencyMs: null,
     piiRedacted: false,
-    piiRedactionEngine: null
+    piiRedactionEngine: null,
+    isDemoData: true
   },
   {
     id: "cas-04",
@@ -238,8 +360,8 @@ const INITIAL_CASUALTIES = [
     ambulatory: false,
     nanoDirective: "Pelvic binder placed. Urgent needle decompression right 2nd ICS. Critical trauma dispatch.",
     cloudSynthesis: null,
-    filedByUid: "guest_field_unit",
-    filedByName: "Guest Responder",
+    filedByUid: "demo_unit",
+    filedByName: "Tactical Demo Unit",
     timestamp: "13:42",
     actionsApplied: ["High-Flow O2 Administered"],
     syncState: "SYNCED_TO_CLOUD",
@@ -248,7 +370,8 @@ const INITIAL_CASUALTIES = [
     synthesisEngine: null,
     synthesisLatencyMs: null,
     piiRedacted: false,
-    piiRedactionEngine: null
+    piiRedactionEngine: null,
+    isDemoData: true
   },
   {
     id: "cas-05",
@@ -266,8 +389,8 @@ const INITIAL_CASUALTIES = [
     ambulatory: false,
     nanoDirective: "Apneic post-airway maneuver. Catastrophic injury. Category EXPECTANT (Black). Palliative staging.",
     cloudSynthesis: null,
-    filedByUid: "guest_field_unit",
-    filedByName: "Guest Responder",
+    filedByUid: "demo_unit",
+    filedByName: "Tactical Demo Unit",
     timestamp: "13:30",
     actionsApplied: [],
     syncState: "SYNCED_TO_CLOUD",
@@ -276,7 +399,8 @@ const INITIAL_CASUALTIES = [
     synthesisEngine: null,
     synthesisLatencyMs: null,
     piiRedacted: false,
-    piiRedactionEngine: null
+    piiRedactionEngine: null,
+    isDemoData: true
   }
 ];
 
@@ -310,7 +434,7 @@ const state = {
     name: 'Emergency Guest Responder',
     email: '',
     phone: '',
-    uid: 'guest_field_unit',
+    uid: '',
     provider: 'Guest (Firebase Anonymous)'
   },
   speechRecognition: null,
@@ -319,56 +443,204 @@ const state = {
 
 // --- 4. ON-DEVICE GEMINI NANO AVAILABILITY PROBE (FIREBASE AI LOGIC) ---
 let isOnDeviceAiAvailable = false;
+let onDeviceStatus = 'unavailable'; // 'unavailable' | 'downloadable' | 'downloading' | 'ready'
+let onDeviceStatusDetail = 'Checking browser AI capabilities...';
 
-async function detectOnDeviceAvailability() {
+async function probeOnDeviceSilently() {
   try {
-    // Attempt a tiny ONLY_ON_DEVICE call with a 2500ms timeout
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('On-device AI probe timeout')), 2500)
-    );
-    const probePromise = onDeviceOnlyModel.generateContent('ping');
-    const result = await Promise.race([probePromise, timeoutPromise]);
-    if (result) {
-      isOnDeviceAiAvailable = true;
-      state.isNanoHardwareAvailable = true;
-      console.info('[FieldPulse] Firebase AI Logic on-device (Gemini Nano) verified available.');
-      return true;
+    if (typeof window === 'undefined') return;
+    const hasAi = typeof window.ai !== 'undefined' || typeof window.model !== 'undefined';
+    if (!hasAi) {
+      onDeviceStatus = 'unavailable';
+      onDeviceStatusDetail = 'Chrome built-in AI not detected (Requires Chrome 131+ flags)';
+      isOnDeviceAiAvailable = false;
+      state.isNanoHardwareAvailable = false;
+      updateOnDeviceUI();
+      return;
     }
-  } catch (e) {
-    console.info('[FieldPulse] Firebase AI Logic on-device unavailable:', e.message);
+
+    if (window.ai?.languageModel?.availability) {
+      const avail = await window.ai.languageModel.availability();
+      if (avail === 'readily') {
+        onDeviceStatus = 'ready';
+        onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
+        isOnDeviceAiAvailable = true;
+        state.isNanoHardwareAvailable = true;
+      } else if (avail === 'after-download') {
+        onDeviceStatus = 'downloadable';
+        onDeviceStatusDetail = 'Gemini Nano available for download (requires user gesture)';
+        isOnDeviceAiAvailable = false;
+        state.isNanoHardwareAvailable = false;
+      } else {
+        onDeviceStatus = 'unavailable';
+        onDeviceStatusDetail = 'Model unavailable on this hardware';
+        isOnDeviceAiAvailable = false;
+        state.isNanoHardwareAvailable = false;
+      }
+    } else if (window.ai?.languageModel?.capabilities) {
+      const caps = await window.ai.languageModel.capabilities();
+      if (caps.available === 'readily') {
+        onDeviceStatus = 'ready';
+        onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
+        isOnDeviceAiAvailable = true;
+        state.isNanoHardwareAvailable = true;
+      } else if (caps.available === 'after-download') {
+        onDeviceStatus = 'downloadable';
+        onDeviceStatusDetail = 'Gemini Nano available for download (requires user gesture)';
+        isOnDeviceAiAvailable = false;
+        state.isNanoHardwareAvailable = false;
+      } else {
+        onDeviceStatus = 'unavailable';
+        onDeviceStatusDetail = 'Model unavailable on this hardware';
+        isOnDeviceAiAvailable = false;
+        state.isNanoHardwareAvailable = false;
+      }
+    } else {
+      // Fallback: indicate downloadable so user gesture can test
+      onDeviceStatus = 'downloadable';
+      onDeviceStatusDetail = 'Click Enable to initialize/download model';
+      isOnDeviceAiAvailable = false;
+      state.isNanoHardwareAvailable = false;
+    }
+  } catch (_) {
+    // Probe silently without error logging on page load
+    onDeviceStatus = 'unavailable';
+    onDeviceStatusDetail = 'On-device AI not available';
+    isOnDeviceAiAvailable = false;
+    state.isNanoHardwareAvailable = false;
   }
-  isOnDeviceAiAvailable = false;
-  state.isNanoHardwareAvailable = false;
-  return false;
+  updateOnDeviceUI();
+}
+
+function updateOnDeviceUI() {
+  const nanoStatusChip = document.getElementById('nanoStatusChip');
+  const specNanoStatus = document.getElementById('specNanoStatus');
+  const specNanoDetail = document.getElementById('specNanoDetail');
+  const btn = document.getElementById('enableOnDeviceAiBtn');
+  const statusText = document.getElementById('onDeviceStatusText');
+
+  if (nanoStatusChip) {
+    if (onDeviceStatus === 'ready') {
+      nanoStatusChip.className = 'status-chip green';
+      nanoStatusChip.textContent = 'READY';
+    } else if (onDeviceStatus === 'downloading') {
+      nanoStatusChip.className = 'status-chip blue';
+      nanoStatusChip.textContent = 'DOWNLOADING';
+    } else if (onDeviceStatus === 'downloadable') {
+      nanoStatusChip.className = 'status-chip yellow';
+      nanoStatusChip.textContent = 'DOWNLOADABLE';
+    } else {
+      nanoStatusChip.className = 'status-chip red';
+      nanoStatusChip.textContent = 'UNAVAILABLE';
+    }
+  }
+
+  if (specNanoStatus) {
+    specNanoStatus.textContent = onDeviceStatus === 'ready' ? 'Active (Built-In Gemini Nano)' : 'Inactive';
+  }
+
+  if (specNanoDetail) {
+    specNanoDetail.textContent = onDeviceStatus.toUpperCase();
+  }
+
+  if (statusText) {
+    statusText.textContent = onDeviceStatusDetail;
+  }
+
+  if (btn) {
+    if (onDeviceStatus === 'ready') {
+      btn.disabled = false;
+      btn.innerHTML = '✓ On-Device AI Active (Re-probe)';
+      btn.className = 'btn btn-secondary btn-block';
+    } else if (onDeviceStatus === 'downloading') {
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Downloading Gemini Nano...';
+      btn.className = 'btn btn-primary btn-block';
+    } else if (onDeviceStatus === 'downloadable') {
+      btn.disabled = false;
+      btn.innerHTML = '⬇️ Enable On-Device AI (Download Model)';
+      btn.className = 'btn btn-primary btn-block';
+    } else {
+      btn.disabled = false;
+      btn.innerHTML = '⚡ Enable On-Device AI';
+      btn.className = 'btn btn-primary btn-block';
+    }
+  }
+
+  // Update instant intake summary badge
+  const summaryBadge = document.getElementById('intakeEngineSummaryBadge');
+  if (summaryBadge) {
+    if (onDeviceStatus === 'ready') {
+      summaryBadge.textContent = '⚡ Gemini Nano On-Device';
+      summaryBadge.className = 'latency-tag green';
+    } else {
+      summaryBadge.textContent = '☁️ Firebase AI Logic (Cloud Hybrid)';
+      summaryBadge.className = 'latency-tag';
+    }
+  }
+}
+
+async function triggerOnDeviceDownload() {
+  onDeviceStatus = 'downloading';
+  onDeviceStatusDetail = 'Starting model download via user gesture...';
+  updateOnDeviceUI();
+
+  try {
+    // 1. If window.ai.languageModel.create supports progress monitor
+    if (window.ai?.languageModel?.create) {
+      try {
+        const session = await window.ai.languageModel.create({
+          monitor(m) {
+            m.addEventListener('downloadprogress', (e) => {
+              const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
+              onDeviceStatus = 'downloading';
+              onDeviceStatusDetail = `Downloading Gemini Nano model: ${pct}%`;
+              updateOnDeviceUI();
+            });
+          }
+        });
+        session.destroy?.();
+      } catch (err) {
+        console.debug('Direct Prompt API create note:', err.message);
+      }
+    }
+
+    // 2. Trigger Firebase AI Logic ONLY_ON_DEVICE model
+    onDeviceStatusDetail = 'Testing Firebase AI Logic ONLY_ON_DEVICE model...';
+    updateOnDeviceUI();
+
+    await onDeviceOnlyModel.generateContent('ping');
+    onDeviceStatus = 'ready';
+    onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
+    isOnDeviceAiAvailable = true;
+    state.isNanoHardwareAvailable = true;
+  } catch (err) {
+    console.warn('[On-Device AI Trigger]:', err.message);
+    onDeviceStatus = 'unavailable';
+    onDeviceStatusDetail = `Activation failed: ${err.message || 'Requires Chrome on-device flags'}`;
+    isOnDeviceAiAvailable = false;
+    state.isNanoHardwareAvailable = false;
+  }
+  updateOnDeviceUI();
+  updateEngineAuditUI();
 }
 
 function updateEngineAuditUI() {
-  const nanoStatusChip = document.getElementById('nanoStatusChip');
   const specNanoStatus = document.getElementById('specNanoStatus');
   const benchNanoLatency = document.getElementById('benchNanoLatency');
   const benchCloudLatency = document.getElementById('benchCloudLatency');
   const benchCloudAvailability = document.getElementById('benchCloudAvailability');
 
-  if (nanoStatusChip) {
-    if (state.isNanoHardwareAvailable) {
-      nanoStatusChip.textContent = 'NANO READY';
-      nanoStatusChip.className = 'status-chip green';
-    } else {
-      nanoStatusChip.textContent = 'NANO OFFLINE';
-      nanoStatusChip.className = 'status-chip yellow';
-    }
-  }
-
   if (specNanoStatus) {
-    specNanoStatus.textContent = state.isNanoHardwareAvailable ? 'Active (Built-In Nano)' : 'Not Enabled (Chrome Flags Needed)';
+    specNanoStatus.textContent = state.isNanoHardwareAvailable ? 'Active (Built-In Nano)' : 'Inactive';
   }
 
   if (benchNanoLatency) {
-    benchNanoLatency.textContent = state.lastOnDeviceLatencyMs ? `${state.lastOnDeviceLatencyMs} ms` : '0 - 42 ms (nominal)';
+    benchNanoLatency.textContent = state.lastOnDeviceLatencyMs ? `${state.lastOnDeviceLatencyMs} ms` : 'Measured per call';
   }
 
   if (benchCloudLatency) {
-    benchCloudLatency.textContent = state.lastCloudLatencyMs ? `${state.lastCloudLatencyMs} ms` : '780 ms (nominal)';
+    benchCloudLatency.textContent = state.lastCloudLatencyMs ? `${state.lastCloudLatencyMs} ms` : 'Measured per call';
   }
 
   if (benchCloudAvailability) {
@@ -602,7 +874,7 @@ const TriageEngine = {
       ambulatory: isAmbulatory,
       nanoDirective: evaluation.directive,
       cloudSynthesis: null,
-      filedByUid: state.responder.uid || 'guest_field_unit',
+      filedByUid: auth.currentUser ? auth.currentUser.uid : (state.responder.uid || ''),
       filedByName: state.responder.name || 'Guest Responder',
       timestamp: timeStr,
       actionsApplied: isArterial ? ['CAT Tourniquet Applied'] : (isAmbulatory ? [] : ['Vitals Monitored']),
@@ -753,7 +1025,7 @@ Responder note: "${cleanInput}"`;
           ambulatory: !!parsed.ambulatory,
           nanoDirective: evaluation.directive,
           cloudSynthesis: null,
-          filedByUid: state.responder.uid || 'guest_field_unit',
+          filedByUid: auth.currentUser ? auth.currentUser.uid : (state.responder.uid || ''),
           filedByName: state.responder.name || 'Guest Responder',
           timestamp: timeStr,
           actionsApplied: Array.isArray(parsed.injuries) && parsed.injuries.length > 0
@@ -898,6 +1170,28 @@ Format cleanly with numbered items 1., 2., 3. and bullet points.`;
 }
 
 // --- 9. CLOUD FIRESTORE DATA PERSISTENCE & SYNC ---
+let authReadyPromise = null;
+
+function ensureAuthReady() {
+  if (auth.currentUser) return Promise.resolve(auth.currentUser);
+  if (!authReadyPromise) {
+    authReadyPromise = new Promise((resolve) => {
+      const unsubscribe = onAuthStateChanged(auth, (user) => {
+        if (user) {
+          unsubscribe();
+          authReadyPromise = null;
+          resolve(user);
+        }
+      });
+      // If no auth session exists, trigger anonymous sign in
+      signInAnonymously(auth).catch(err => {
+        console.warn('[Anonymous Auth Init Notice]:', err.message);
+      });
+    });
+  }
+  return authReadyPromise;
+}
+
 function casualtyToDoc(cas) {
   return {
     id: cas.id,
@@ -915,7 +1209,7 @@ function casualtyToDoc(cas) {
     ambulatory: !!cas.ambulatory,
     nanoDirective: cas.nanoDirective || '',
     cloudSynthesis: cas.cloudSynthesis || null,
-    filedByUid: cas.filedByUid || 'guest_field_unit',
+    filedByUid: cas.filedByUid || (auth.currentUser ? auth.currentUser.uid : ''),
     filedByName: cas.filedByName || 'Guest Responder',
     filedByPhone: cas.filedByPhone || null,
     timestamp: cas.timestamp || '',
@@ -932,14 +1226,23 @@ function casualtyToDoc(cas) {
 }
 
 async function saveCasualtyToFirestore(casualty) {
+  // Demo records are local-only and must never be uploaded
+  if (casualty.isDemoData) {
+    console.info('[Firestore] Skipping cloud sync for demo record:', casualty.id);
+    return;
+  }
+
+  // Ensure authenticated session is ready before attempting save
+  const user = await ensureAuthReady();
+  let sanitized = { ...casualty, filedByUid: user.uid };
+
   // Redaction runs once: skip if already set on casualty
-  let sanitized = casualty;
-  if (!casualty.piiRedactionEngine) {
-    const piiResult = await redactPiiOnDevice(casualty.chiefComplaint);
+  if (!sanitized.piiRedactionEngine) {
+    const piiResult = await redactPiiOnDevice(sanitized.chiefComplaint);
     sanitized = {
-      ...casualty,
+      ...sanitized,
       chiefComplaint: piiResult.sanitizedText,
-      piiRedacted: casualty.piiRedacted || piiResult.wasModified,
+      piiRedacted: sanitized.piiRedacted || piiResult.wasModified,
       piiRedactionEngine: piiResult.engineLabel
     };
   }
@@ -948,6 +1251,9 @@ async function saveCasualtyToFirestore(casualty) {
   const payload = casualtyToDoc(sanitized);
 
   // Optimistic local state update
+  sanitized.syncState = 'QUEUED_FOR_SYNC';
+  sanitized.saveError = null;
+
   const exists = state.casualties.some(c => c.id === sanitized.id);
   if (exists) {
     state.casualties = state.casualties.map(c => c.id === sanitized.id ? sanitized : c);
@@ -958,18 +1264,62 @@ async function saveCasualtyToFirestore(casualty) {
   renderRoster();
   renderMapPins();
 
-  // Firestore persistentLocalCache handles offline queuing gracefully
+  const isOffline = state.airplaneMode || !navigator.onLine || !state.isNetworkOnline;
+  if (isOffline) {
+    // Offline / severed grid: queue in Firestore persistentLocalCache
+    setDoc(docRef, payload).catch(err => {
+      console.warn('[Offline Queue in Local Cache]:', err.message);
+    });
+    return;
+  }
+
   try {
     await setDoc(docRef, payload);
+    sanitized.syncState = 'SYNCED_TO_CLOUD';
+    sanitized.saveError = null;
+    state.casualties = state.casualties.map(c => c.id === sanitized.id ? sanitized : c);
+    saveCasualtiesToLocalStorage();
+    renderRoster();
   } catch (err) {
-    console.warn('[Firestore] Queued in local persistence:', err.message);
+    const isPermissionError = err.code === 'permission-denied' ||
+                              err.code === 'unauthenticated' ||
+                              err.code === 'invalid-argument' ||
+                              (err.message && err.message.toLowerCase().includes('permission'));
+
+    if (isPermissionError) {
+      console.error('[Firestore Permission / Rule Rejection]:', err);
+      sanitized.syncState = 'FAILED';
+      sanitized.saveError = err.code ? `Not saved: ${err.code}` : `Not saved: ${err.message}`;
+    } else {
+      console.warn('[Firestore Offline/Cache Fallback]:', err.message);
+      sanitized.syncState = 'QUEUED_FOR_SYNC';
+    }
+    state.casualties = state.casualties.map(c => c.id === sanitized.id ? sanitized : c);
+    saveCasualtiesToLocalStorage();
+    renderRoster();
   }
 }
 
-function initFirestoreRealtimeListener() {
+let firestoreUnsubscribe = null;
+
+function subscribeToFirestore(user) {
+  if (firestoreUnsubscribe) {
+    firestoreUnsubscribe();
+    firestoreUnsubscribe = null;
+  }
+  if (!user) return;
+
   try {
-    const colRef = collection(db, "casualties");
-    onSnapshot(colRef, { includeMetadataChanges: true }, (snapshot) => {
+    let q;
+    if (user.isAnonymous) {
+      console.info(`[Firestore] Anonymous guest user ${user.uid}: listening to owned casualties only (filedByUid == ${user.uid}).`);
+      q = query(collection(db, "casualties"), where("filedByUid", "==", user.uid));
+    } else {
+      console.info(`[Firestore] Verified responder ${user.email || user.uid}: listening to full casualties collection.`);
+      q = collection(db, "casualties");
+    }
+
+    firestoreUnsubscribe = onSnapshot(q, { includeMetadataChanges: true }, (snapshot) => {
       if (!snapshot.empty) {
         const cloudCasualties = [];
         snapshot.forEach(docSnap => {
@@ -983,7 +1333,7 @@ function initFirestoreRealtimeListener() {
           });
         });
 
-        // Merge with local casualties
+        // Merge with local casualties, preserving demo records and local edits
         const localMap = new Map(state.casualties.map(c => [c.id, c]));
         cloudCasualties.forEach(cloudCas => {
           localMap.set(cloudCas.id, {
@@ -1007,9 +1357,10 @@ function initFirestoreRealtimeListener() {
 }
 
 async function triggerBurstSync() {
-  const queued = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC');
+  const queued = state.casualties.filter(c => c.syncState === 'QUEUED_FOR_SYNC' && !c.isDemoData);
   if (queued.length === 0) return 0;
 
+  const user = await ensureAuthReady();
   const batch = writeBatch(db);
   for (const cas of queued) {
     let piiText = cas.chiefComplaint;
@@ -1023,6 +1374,7 @@ async function triggerBurstSync() {
     }
     const sanitized = {
       ...cas,
+      filedByUid: user.uid,
       chiefComplaint: piiText,
       piiRedacted: piiMod,
       piiRedactionEngine: piiEng
@@ -1050,8 +1402,8 @@ async function triggerBurstSync() {
     await Promise.race([batch.commit(), timeoutPromise]);
 
     state.casualties = state.casualties.map(c => {
-      if (c.syncState === 'QUEUED_FOR_SYNC') {
-        return { ...c, syncState: 'SYNCED_TO_CLOUD' };
+      if (c.syncState === 'QUEUED_FOR_SYNC' && !c.isDemoData) {
+        return { ...c, syncState: 'SYNCED_TO_CLOUD', saveError: null };
       }
       return c;
     });
@@ -1126,7 +1478,6 @@ function initAuthListener() {
           provider: 'Guest (Firebase Anonymous)'
         };
       } else {
-        const previousGuestUid = state.responder.isGuest ? state.responder.uid : null;
         state.responder = {
           isGuest: false,
           name: user.displayName || user.email?.split('@')[0] || 'Verified Responder',
@@ -1135,12 +1486,9 @@ function initAuthListener() {
           uid: user.uid,
           provider: user.emailVerified ? 'Google Identity (Verified)' : 'Firebase Auth'
         };
-
-        // Transfer guest casualties to new account in Firestore & local state
-        if (previousGuestUid && previousGuestUid !== user.uid) {
-          transferGuestCasualties(previousGuestUid, user.uid, state.responder.name);
-        }
       }
+      // Re-subscribe to Firestore with appropriate access filters (anonymous vs verified)
+      subscribeToFirestore(user);
     } else {
       // Auto-initialize anonymous guest session
       try {
@@ -1153,20 +1501,6 @@ function initAuthListener() {
     renderResponderProfile();
     renderRoster();
   });
-}
-
-async function transferGuestCasualties(oldUid, newUid, newName) {
-  state.casualties = state.casualties.map(c => {
-    if (c.filedByUid === oldUid || c.filedByUid === 'guest_field_unit' || !c.filedByUid) {
-      const updated = { ...c, filedByUid: newUid, filedByName: newName };
-      // Sync to Firestore
-      saveCasualtyToFirestore(updated).catch(() => {});
-      return updated;
-    }
-    return c;
-  });
-  saveCasualtiesToLocalStorage();
-  renderRoster();
 }
 
 // --- 12. UI RENDERING & DOM HOOKS ---
@@ -1338,9 +1672,17 @@ function renderRoster() {
   let html = '';
   filtered.forEach(c => {
     const catClass = (c.category || 'DELAYED').toLowerCase();
-    const isSynced = c.syncState === 'SYNCED_TO_CLOUD';
-    const syncBadgeClass = isSynced ? 'synced' : 'queued';
-    const syncText = isSynced ? '☁️ Synced' : '⚡ Queued';
+
+    let syncBadgeHtml = '';
+    if (c.isDemoData) {
+      syncBadgeHtml = '<span class="demo-tag">DEMO DATA</span>';
+    } else if (c.saveError) {
+      syncBadgeHtml = `<span class="sync-pill failed-pill">${escapeHtml(c.saveError)}</span>`;
+    } else if (c.syncState === 'SYNCED_TO_CLOUD') {
+      syncBadgeHtml = '<span class="sync-badge synced">☁️ Synced</span>';
+    } else {
+      syncBadgeHtml = '<span class="sync-badge queued">⚡ Queued</span>';
+    }
 
     // Engine badge formatting
     let engineBadgeClass = 'fallback';
@@ -1380,7 +1722,7 @@ function renderRoster() {
             <span class="card-tag">${c.tagNumber}</span>
           </div>
           <div class="card-header-right">
-            <span class="sync-badge ${syncBadgeClass}">${syncText}</span>
+            ${syncBadgeHtml}
             <span class="card-time">${c.timestamp || '12:00'}</span>
           </div>
         </div>
@@ -1506,6 +1848,15 @@ function openDetailSheet(c) {
     els.detailRadialPulse.className = `vp-value ${c.pulsePresent ? 'text-green' : 'text-red'}`;
   }
   if (els.detailMentalStatus) els.detailMentalStatus.textContent = c.mentalStatus || 'Alert';
+
+  const detailNanoTitle = document.getElementById('detailNanoTitle');
+  if (detailNanoTitle) {
+    const engineStr = c.intakeEngine === 'ON_DEVICE_NANO'
+      ? 'ON-DEVICE GEMINI NANO DIRECTIVE'
+      : (c.intakeEngine === 'CLOUD_GEMINI' ? 'CLOUD GEMINI DIRECTIVE' : 'START TRIAGE PROTOCOL DIRECTIVE');
+    const msStr = c.intakeLatencyMs ? ` (${c.intakeLatencyMs}ms)` : '';
+    detailNanoTitle.textContent = `${engineStr}${msStr}`;
+  }
 
   if (els.detailNanoText) els.detailNanoText.textContent = c.nanoDirective || 'Standard trauma evaluation.';
 
@@ -1944,7 +2295,7 @@ function setupEventListeners() {
           ambulatory: amb,
           nanoDirective: evalRes.directive,
           cloudSynthesis: null,
-          filedByUid: state.responder.uid || 'guest_field_unit',
+          filedByUid: auth.currentUser ? auth.currentUser.uid : (state.responder.uid || ''),
           filedByName: state.responder.name || 'Guest Responder',
           timestamp: timeStr,
           actionsApplied: ['Verified START Algorithm'],
@@ -2073,20 +2424,43 @@ function setupEventListeners() {
       if (els.authErrorBanner) els.authErrorBanner.style.display = 'none';
 
       try {
-        if (authMode === 'register') {
-          // Direct client-side sign up
-          const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-          if (name) {
-            await updateProfile(userCredential.user, { displayName: name });
+        if (auth.currentUser && auth.currentUser.isAnonymous) {
+          // Link anonymous guest session to preserve same UID and existing records
+          const credential = EmailAuthProvider.credential(email, password);
+          try {
+            const userCredential = await linkWithCredential(auth.currentUser, credential);
+            if (name) {
+              await updateProfile(userCredential.user, { displayName: name });
+            }
+            await sendEmailVerification(userCredential.user);
+            alert(`✓ Guest session linked! Your triage records are preserved under ${email}. A verification email has been sent.`);
+            if (els.authModal) els.authModal.style.display = 'none';
+          } catch (linkErr) {
+            if (linkErr.code === 'auth/credential-already-in-use' || linkErr.code === 'auth/email-already-in-use') {
+              // Account already exists: sign in normally and explain that guest records stay with guest session
+              await signInWithEmailAndPassword(auth, email, password);
+              alert(`✓ Signed in as ${email}. Note: Guest records stay with the guest session.`);
+              if (els.authModal) els.authModal.style.display = 'none';
+            } else {
+              throw linkErr;
+            }
           }
-          await sendEmailVerification(userCredential.user);
-          alert(`✓ Account created for ${email}! An official verification email has been dispatched by Google.`);
-          if (els.authModal) els.authModal.style.display = 'none';
         } else {
-          // Direct client-side sign in
-          await signInWithEmailAndPassword(auth, email, password);
-          alert(`✓ Signed in successfully as ${email}.`);
-          if (els.authModal) els.authModal.style.display = 'none';
+          if (authMode === 'register') {
+            // Direct client-side sign up
+            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            if (name) {
+              await updateProfile(userCredential.user, { displayName: name });
+            }
+            await sendEmailVerification(userCredential.user);
+            alert(`✓ Account created for ${email}! An official verification email has been dispatched by Google.`);
+            if (els.authModal) els.authModal.style.display = 'none';
+          } else {
+            // Direct client-side sign in
+            await signInWithEmailAndPassword(auth, email, password);
+            alert(`✓ Signed in successfully as ${email}.`);
+            if (els.authModal) els.authModal.style.display = 'none';
+          }
         }
       } catch (err) {
         if (els.authErrorBanner && els.authErrorMsg) {
@@ -2170,15 +2544,20 @@ window.onGoogleCredentialReceived = async function (response) {
     if (auth.currentUser && auth.currentUser.isAnonymous) {
       try {
         userCredential = await linkWithCredential(auth.currentUser, credential);
+        alert(`✓ Google Account linked! Your guest triage records are preserved under ${userCredential.user.email}.`);
       } catch (linkErr) {
-        console.warn('Anonymous linking notice, signing in directly:', linkErr.message);
-        userCredential = await signInWithCredential(auth, credential);
+        if (linkErr.code === 'auth/credential-already-in-use') {
+          userCredential = await signInWithCredential(auth, credential);
+          alert(`✓ Signed in with Google as ${userCredential.user.email}. Note: Guest records stay with the guest session.`);
+        } else {
+          throw linkErr;
+        }
       }
     } else {
       userCredential = await signInWithCredential(auth, credential);
+      alert(`✓ Signed in with Google as ${userCredential.user.email}!`);
     }
     if (els.authModal) els.authModal.style.display = 'none';
-    alert(`✓ Signed in with Google as ${userCredential.user.email}!`);
   } catch (err) {
     alert('Google Sign-In failed: ' + err.message);
   }
@@ -2195,19 +2574,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   updateBurstSyncStatus();
   updateHeaderSyncPill();
 
+  // Localhost App Check Debug Token Save handler
+  const saveDebugTokenBtn = document.getElementById('saveDebugTokenBtn');
+  const debugTokenInput = document.getElementById('appCheckDebugTokenInput');
+  const debugFeedback = document.getElementById('debugTokenSaveFeedback');
+  if (saveDebugTokenBtn && debugTokenInput) {
+    debugTokenInput.value = localStorage.getItem('fp_appcheck_debug_token') || '';
+    saveDebugTokenBtn.addEventListener('click', () => {
+      const val = debugTokenInput.value.trim();
+      if (!val) {
+        localStorage.removeItem('fp_appcheck_debug_token');
+        alert('Debug token cleared from localStorage.');
+        location.reload();
+        return;
+      }
+      localStorage.setItem('fp_appcheck_debug_token', val);
+      if (debugFeedback) debugFeedback.style.display = 'block';
+      setTimeout(() => location.reload(), 400);
+    });
+  }
+
+  // On-Device AI Activation Button (Chrome User Gesture)
+  const enableOnDeviceAiBtn = document.getElementById('enableOnDeviceAiBtn');
+  if (enableOnDeviceAiBtn) {
+    enableOnDeviceAiBtn.addEventListener('click', () => {
+      triggerOnDeviceDownload();
+    });
+  }
+
+  // Initialize App Check (reCAPTCHA Enterprise on cloud, debug token on localhost)
+  initAppCheck();
+
   // First-run medical disclaimer check
   const hasSeenDisclaimer = localStorage.getItem('fieldpulse_medical_disclaimer_dismissed');
   if (!hasSeenDisclaimer && els.disclaimerModal) {
     els.disclaimerModal.style.display = 'flex';
   }
 
-  // Detect on-device Gemini Nano availability via Firebase AI Logic ONLY_ON_DEVICE model probe
-  await detectOnDeviceAvailability();
+  // Probe on-device Gemini Nano availability silently without console error spam
+  await probeOnDeviceSilently();
   updateEngineAuditUI();
 
-  // Initialize Firebase Auth & Firestore Listeners
+  // Initialize Firebase Auth Listener (which manages conditional Firestore query subscriptions)
   initAuthListener();
-  initFirestoreRealtimeListener();
 
   // Register PWA Service Worker
   if ('serviceWorker' in navigator) {
