@@ -231,11 +231,50 @@ const synthesisHybridModel = getGenerativeModel(ai, {
   onDeviceParams: {}
 });
 
+let realDownloadPercent = null;
+
+function updateDownloadProgress(pct) {
+  if (typeof pct === 'number' && !isNaN(pct)) {
+    realDownloadPercent = Math.min(100, Math.max(0, Math.round(pct)));
+  } else {
+    realDownloadPercent = null;
+  }
+  if (onDeviceStatus === 'downloading') {
+    updateOnDeviceUI();
+  }
+}
+
 // 3. Dedicated On-Device Model (ONLY_ON_DEVICE) for zero-knowledge PII redaction and offline intake
 const onDeviceOnlyModel = getGenerativeModel(ai, {
   mode: InferenceMode.ONLY_ON_DEVICE,
   inCloudParams: {
     model: "gemini-2.5-flash"
+  },
+  onDeviceParams: {
+    createOptions: {
+      monitor(m) {
+        if (m && typeof m.addEventListener === 'function') {
+          m.addEventListener('downloadprogress', (e) => {
+            if (e.total && e.total > 0 && typeof e.loaded === 'number') {
+              updateDownloadProgress((e.loaded / e.total) * 100);
+            } else if (typeof e.loaded === 'number' && e.loaded >= 0 && e.loaded <= 1) {
+              updateDownloadProgress(e.loaded * 100);
+            } else if (typeof e.loaded === 'number' && e.loaded > 1) {
+              updateDownloadProgress(e.loaded);
+            }
+          });
+        }
+      }
+    }
+  }
+});
+
+// Dedicated warm-up model for pre-warming Gemini Nano on page load / post-download
+const onDeviceWarmUpModel = getGenerativeModel(ai, {
+  mode: InferenceMode.ONLY_ON_DEVICE,
+  inCloudParams: {
+    model: "gemini-2.5-flash",
+    generationConfig: { maxOutputTokens: 5 }
   },
   onDeviceParams: {}
 });
@@ -431,7 +470,25 @@ const state = {
 let isOnDeviceAiAvailable = false;
 let onDeviceStatus = 'unavailable'; // 'available' | 'downloadable' | 'downloading' | 'unavailable'
 let onDeviceStatusDetail = 'Checking on-device LanguageModel availability...';
-let downloadPercent = 0;
+let isModelWarmingUp = false;
+
+async function warmUpOnDeviceModel() {
+  if (isModelWarmingUp) return;
+  isModelWarmingUp = true;
+  onDeviceStatusDetail = 'Warming up on-device model…';
+  updateOnDeviceUI();
+  try {
+    // Run one warm-up ONLY_ON_DEVICE call ("ok", max 5 tokens) in the background so model is loaded
+    await onDeviceWarmUpModel.generateContent('ok');
+    console.info('[On-Device AI] Model warm-up completed in background.');
+  } catch (err) {
+    console.debug('[On-Device AI] Model warm-up ping notice:', err.message);
+  } finally {
+    isModelWarmingUp = false;
+    onDeviceStatusDetail = 'Gemini Nano is available on-device';
+    updateOnDeviceUI();
+  }
+}
 
 async function probeOnDeviceSilently() {
   try {
@@ -452,6 +509,10 @@ async function probeOnDeviceSilently() {
       onDeviceStatusDetail = 'Gemini Nano is available on-device';
       isOnDeviceAiAvailable = true;
       state.isNanoHardwareAvailable = true;
+      updateOnDeviceUI();
+      updateEngineAuditUI();
+      warmUpOnDeviceModel();
+      return;
     } else if (avail === 'downloadable') {
       onDeviceStatus = 'downloadable';
       onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to trigger model download)';
@@ -459,7 +520,7 @@ async function probeOnDeviceSilently() {
       state.isNanoHardwareAvailable = false;
     } else if (avail === 'downloading') {
       onDeviceStatus = 'downloading';
-      onDeviceStatusDetail = 'Gemini Nano model download in progress...';
+      onDeviceStatusDetail = 'Downloading Gemini Nano…';
       isOnDeviceAiAvailable = false;
       state.isNanoHardwareAvailable = false;
     } else {
@@ -491,7 +552,9 @@ function updateOnDeviceUI() {
       nanoStatusChip.textContent = 'AVAILABLE';
     } else if (onDeviceStatus === 'downloading') {
       nanoStatusChip.className = 'status-chip blue';
-      nanoStatusChip.textContent = downloadPercent > 0 ? `DOWNLOADING ${downloadPercent}%` : 'DOWNLOADING';
+      nanoStatusChip.textContent = (realDownloadPercent !== null && realDownloadPercent >= 0)
+        ? `DOWNLOADING ${realDownloadPercent}%`
+        : 'DOWNLOADING';
     } else if (onDeviceStatus === 'downloadable') {
       nanoStatusChip.className = 'status-chip yellow';
       nanoStatusChip.textContent = 'DOWNLOADABLE';
@@ -502,25 +565,49 @@ function updateOnDeviceUI() {
   }
 
   if (specNanoStatus) {
-    specNanoStatus.textContent = (onDeviceStatus === 'available' || state.isNanoHardwareAvailable) ? 'Active (Built-In Gemini Nano)' : 'Inactive';
+    specNanoStatus.textContent = (onDeviceStatus === 'available' || state.isNanoHardwareAvailable)
+      ? 'Active (Built-In Gemini Nano)'
+      : 'Inactive';
   }
 
   if (specNanoDetail) {
-    specNanoDetail.textContent = onDeviceStatus === 'downloading' && downloadPercent > 0 ? `DOWNLOADING ${downloadPercent}%` : onDeviceStatus.toUpperCase();
+    if (isModelWarmingUp) {
+      specNanoDetail.textContent = 'WARMING UP';
+    } else if (onDeviceStatus === 'downloading') {
+      specNanoDetail.textContent = (realDownloadPercent !== null && realDownloadPercent >= 0)
+        ? `DOWNLOADING ${realDownloadPercent}%`
+        : 'DOWNLOADING';
+    } else {
+      specNanoDetail.textContent = onDeviceStatus.toUpperCase();
+    }
   }
 
   if (statusText) {
-    statusText.textContent = onDeviceStatusDetail;
+    if (isModelWarmingUp) {
+      statusText.textContent = 'Warming up on-device model…';
+    } else if (onDeviceStatus === 'downloading') {
+      statusText.textContent = (realDownloadPercent !== null && realDownloadPercent >= 0)
+        ? `Gemini Nano model download in progress (${realDownloadPercent}%)...`
+        : 'Downloading Gemini Nano…';
+    } else {
+      statusText.textContent = onDeviceStatusDetail;
+    }
   }
 
   if (btn) {
-    if (onDeviceStatus === 'available') {
+    if (isModelWarmingUp) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Warming up on-device model…';
+      btn.className = 'btn btn-secondary btn-block';
+    } else if (onDeviceStatus === 'available') {
       btn.disabled = false;
       btn.innerHTML = '✓ On-Device AI Active (Re-probe)';
       btn.className = 'btn btn-secondary btn-block';
     } else if (onDeviceStatus === 'downloading') {
       btn.disabled = true;
-      btn.innerHTML = downloadPercent > 0 ? `⏳ Downloading Gemini Nano... ${downloadPercent}%` : '⏳ Downloading Gemini Nano...';
+      btn.innerHTML = (realDownloadPercent !== null && realDownloadPercent >= 0)
+        ? `<span class="spinner"></span> Downloading Gemini Nano… ${realDownloadPercent}%`
+        : '<span class="spinner"></span> Downloading Gemini Nano…';
       btn.className = 'btn btn-primary btn-block';
     } else if (onDeviceStatus === 'downloadable') {
       btn.disabled = false;
@@ -548,18 +635,9 @@ function updateOnDeviceUI() {
 
 async function triggerOnDeviceDownload() {
   onDeviceStatus = 'downloading';
-  downloadPercent = 5;
-  onDeviceStatusDetail = `Starting model download (${downloadPercent}%)...`;
+  realDownloadPercent = null;
+  onDeviceStatusDetail = 'Downloading Gemini Nano…';
   updateOnDeviceUI();
-
-  // Progress simulation timer to advance percentage while download is active
-  const progressTimer = setInterval(() => {
-    if (onDeviceStatus === 'downloading' && downloadPercent < 92) {
-      downloadPercent = Math.min(92, downloadPercent + Math.floor(Math.random() * 8 + 5));
-      onDeviceStatusDetail = `Gemini Nano model download in progress (${downloadPercent}%)...`;
-      updateOnDeviceUI();
-    }
-  }, 700);
 
   // Polling loop to re-check availability while it downloads
   const pollTimer = setInterval(async () => {
@@ -569,14 +647,14 @@ async function triggerOnDeviceDownload() {
         const curAvail = await lm.availability();
         if (curAvail === 'available') {
           clearInterval(pollTimer);
-          clearInterval(progressTimer);
-          downloadPercent = 100;
+          realDownloadPercent = 100;
           onDeviceStatus = 'available';
           onDeviceStatusDetail = 'Gemini Nano is available on-device';
           isOnDeviceAiAvailable = true;
           state.isNanoHardwareAvailable = true;
           updateOnDeviceUI();
           updateEngineAuditUI();
+          warmUpOnDeviceModel();
         } else if (curAvail === 'downloading') {
           onDeviceStatus = 'downloading';
           updateOnDeviceUI();
@@ -589,8 +667,7 @@ async function triggerOnDeviceDownload() {
     // Trigger download only through Firebase AI Logic ONLY_ON_DEVICE model (user gesture)
     await onDeviceOnlyModel.generateContent('ping');
     clearInterval(pollTimer);
-    clearInterval(progressTimer);
-    downloadPercent = 100;
+    realDownloadPercent = 100;
     // When it finishes, re-check availability and switch chip to AVAILABLE without reload
     const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
     const finalAvail = lm && typeof lm.availability === 'function' ? await lm.availability() : 'available';
@@ -599,31 +676,36 @@ async function triggerOnDeviceDownload() {
       onDeviceStatusDetail = 'Gemini Nano is available on-device';
       isOnDeviceAiAvailable = true;
       state.isNanoHardwareAvailable = true;
+      updateOnDeviceUI();
+      updateEngineAuditUI();
+      warmUpOnDeviceModel();
     } else {
       onDeviceStatus = finalAvail;
       onDeviceStatusDetail = `Gemini Nano status: ${finalAvail}`;
       isOnDeviceAiAvailable = false;
       state.isNanoHardwareAvailable = false;
+      updateOnDeviceUI();
+      updateEngineAuditUI();
     }
   } catch (err) {
     clearInterval(pollTimer);
-    clearInterval(progressTimer);
     // Re-check availability in case model download completed or is still underway
     try {
       const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
       if (lm && typeof lm.availability === 'function') {
         const curAvail = await lm.availability();
         if (curAvail === 'available') {
-          downloadPercent = 100;
+          realDownloadPercent = 100;
           onDeviceStatus = 'available';
           onDeviceStatusDetail = 'Gemini Nano is available on-device';
           isOnDeviceAiAvailable = true;
           state.isNanoHardwareAvailable = true;
           updateOnDeviceUI();
           updateEngineAuditUI();
+          warmUpOnDeviceModel();
           return;
         } else if (curAvail === 'downloadable') {
-          downloadPercent = 0;
+          realDownloadPercent = null;
           onDeviceStatus = 'downloadable';
           onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to retry)';
           isOnDeviceAiAvailable = false;
@@ -636,14 +718,14 @@ async function triggerOnDeviceDownload() {
     } catch (_) {}
 
     console.warn('[On-Device AI Trigger]:', err.message);
-    downloadPercent = 0;
+    realDownloadPercent = null;
     onDeviceStatus = 'unavailable';
     onDeviceStatusDetail = `Status: ${err.message || 'On-device model unavailable'}`;
     isOnDeviceAiAvailable = false;
     state.isNanoHardwareAvailable = false;
+    updateOnDeviceUI();
+    updateEngineAuditUI();
   }
-  updateOnDeviceUI();
-  updateEngineAuditUI();
 }
 
 function updateEngineAuditUI() {
@@ -948,7 +1030,7 @@ Responder note: "${cleanInput}"`;
       if (state.isNanoHardwareAvailable || isOnDeviceAiAvailable) {
         try {
           const timeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('On-device intake timeout')), 4000)
+            setTimeout(() => reject(new Error('On-device intake timeout')), 20000)
           );
           const result = await Promise.race([
             onDeviceOnlyModel.generateContent(extractionPrompt),
