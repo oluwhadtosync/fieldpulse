@@ -122,7 +122,7 @@ FieldPulse enforces strict Firebase App Check attestation across all operations:
 4. On cloud hosts (e.g. `https://fieldpulse-web-948323998513.europe-west1.run.app`), reCAPTCHA Enterprise attestation runs automatically.
 
 ### Android App Check
-- **Debug Builds**: The app initializes `DebugAppCheckProviderFactory`, which outputs a debug token to Logcat (`tag: DebugAppCheckProvider`). Add this token under your Android app in Firebase Console.
+- **Debug / Preview Builds**: The app initializes `DebugAppCheckProviderFactory` and displays the active debug secret token directly on the **AI Engine** screen with a 1-tap **Copy Token** button and live **Re-verify App Check** button (no need to inspect Logcat!). Register this token in Firebase Console under **App Check** $\rightarrow$ **Apps** $\rightarrow$ **⋮** $\rightarrow$ **Manage debug tokens**.
 - **Release Builds**: Automatically engages `PlayIntegrityAppCheckProviderFactory` verified against the registered application SHA-256 fingerprint.
 
 ---
