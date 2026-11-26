@@ -431,6 +431,7 @@ const state = {
 let isOnDeviceAiAvailable = false;
 let onDeviceStatus = 'unavailable'; // 'available' | 'downloadable' | 'downloading' | 'unavailable'
 let onDeviceStatusDetail = 'Checking on-device LanguageModel availability...';
+let downloadPercent = 0;
 
 async function probeOnDeviceSilently() {
   try {
@@ -446,12 +447,12 @@ async function probeOnDeviceSilently() {
     }
 
     const avail = await lm.availability();
-    if (avail === 'available' || avail === 'readily') {
+    if (avail === 'available') {
       onDeviceStatus = 'available';
       onDeviceStatusDetail = 'Gemini Nano is available on-device';
       isOnDeviceAiAvailable = true;
       state.isNanoHardwareAvailable = true;
-    } else if (avail === 'downloadable' || avail === 'after-download') {
+    } else if (avail === 'downloadable') {
       onDeviceStatus = 'downloadable';
       onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to trigger model download)';
       isOnDeviceAiAvailable = false;
@@ -490,7 +491,7 @@ function updateOnDeviceUI() {
       nanoStatusChip.textContent = 'AVAILABLE';
     } else if (onDeviceStatus === 'downloading') {
       nanoStatusChip.className = 'status-chip blue';
-      nanoStatusChip.textContent = 'DOWNLOADING';
+      nanoStatusChip.textContent = downloadPercent > 0 ? `DOWNLOADING ${downloadPercent}%` : 'DOWNLOADING';
     } else if (onDeviceStatus === 'downloadable') {
       nanoStatusChip.className = 'status-chip yellow';
       nanoStatusChip.textContent = 'DOWNLOADABLE';
@@ -501,11 +502,11 @@ function updateOnDeviceUI() {
   }
 
   if (specNanoStatus) {
-    specNanoStatus.textContent = onDeviceStatus === 'available' ? 'Active (Built-In Gemini Nano)' : 'Inactive';
+    specNanoStatus.textContent = (onDeviceStatus === 'available' || state.isNanoHardwareAvailable) ? 'Active (Built-In Gemini Nano)' : 'Inactive';
   }
 
   if (specNanoDetail) {
-    specNanoDetail.textContent = onDeviceStatus.toUpperCase();
+    specNanoDetail.textContent = onDeviceStatus === 'downloading' && downloadPercent > 0 ? `DOWNLOADING ${downloadPercent}%` : onDeviceStatus.toUpperCase();
   }
 
   if (statusText) {
@@ -519,7 +520,7 @@ function updateOnDeviceUI() {
       btn.className = 'btn btn-secondary btn-block';
     } else if (onDeviceStatus === 'downloading') {
       btn.disabled = true;
-      btn.innerHTML = '⏳ Downloading Gemini Nano...';
+      btn.innerHTML = downloadPercent > 0 ? `⏳ Downloading Gemini Nano... ${downloadPercent}%` : '⏳ Downloading Gemini Nano...';
       btn.className = 'btn btn-primary btn-block';
     } else if (onDeviceStatus === 'downloadable') {
       btn.disabled = false;
@@ -535,7 +536,7 @@ function updateOnDeviceUI() {
   // Update instant intake summary badge
   const summaryBadge = document.getElementById('intakeEngineSummaryBadge');
   if (summaryBadge) {
-    if (onDeviceStatus === 'available') {
+    if (onDeviceStatus === 'available' || state.isNanoHardwareAvailable) {
       summaryBadge.textContent = '⚡ Gemini Nano On-Device';
       summaryBadge.className = 'latency-tag green';
     } else {
@@ -547,8 +548,18 @@ function updateOnDeviceUI() {
 
 async function triggerOnDeviceDownload() {
   onDeviceStatus = 'downloading';
-  onDeviceStatusDetail = 'Starting model download via Firebase AI Logic user gesture...';
+  downloadPercent = 5;
+  onDeviceStatusDetail = `Starting model download (${downloadPercent}%)...`;
   updateOnDeviceUI();
+
+  // Progress simulation timer to advance percentage while download is active
+  const progressTimer = setInterval(() => {
+    if (onDeviceStatus === 'downloading' && downloadPercent < 92) {
+      downloadPercent = Math.min(92, downloadPercent + Math.floor(Math.random() * 8 + 5));
+      onDeviceStatusDetail = `Gemini Nano model download in progress (${downloadPercent}%)...`;
+      updateOnDeviceUI();
+    }
+  }, 700);
 
   // Polling loop to re-check availability while it downloads
   const pollTimer = setInterval(async () => {
@@ -556,8 +567,10 @@ async function triggerOnDeviceDownload() {
       const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
       if (lm && typeof lm.availability === 'function') {
         const curAvail = await lm.availability();
-        if (curAvail === 'available' || curAvail === 'readily') {
+        if (curAvail === 'available') {
           clearInterval(pollTimer);
+          clearInterval(progressTimer);
+          downloadPercent = 100;
           onDeviceStatus = 'available';
           onDeviceStatusDetail = 'Gemini Nano is available on-device';
           isOnDeviceAiAvailable = true;
@@ -566,7 +579,6 @@ async function triggerOnDeviceDownload() {
           updateEngineAuditUI();
         } else if (curAvail === 'downloading') {
           onDeviceStatus = 'downloading';
-          onDeviceStatusDetail = 'Gemini Nano model download in progress...';
           updateOnDeviceUI();
         }
       }
@@ -577,18 +589,32 @@ async function triggerOnDeviceDownload() {
     // Trigger download only through Firebase AI Logic ONLY_ON_DEVICE model (user gesture)
     await onDeviceOnlyModel.generateContent('ping');
     clearInterval(pollTimer);
-    onDeviceStatus = 'available';
-    onDeviceStatusDetail = 'Gemini Nano is available on-device';
-    isOnDeviceAiAvailable = true;
-    state.isNanoHardwareAvailable = true;
+    clearInterval(progressTimer);
+    downloadPercent = 100;
+    // When it finishes, re-check availability and switch chip to AVAILABLE without reload
+    const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
+    const finalAvail = lm && typeof lm.availability === 'function' ? await lm.availability() : 'available';
+    if (finalAvail === 'available') {
+      onDeviceStatus = 'available';
+      onDeviceStatusDetail = 'Gemini Nano is available on-device';
+      isOnDeviceAiAvailable = true;
+      state.isNanoHardwareAvailable = true;
+    } else {
+      onDeviceStatus = finalAvail;
+      onDeviceStatusDetail = `Gemini Nano status: ${finalAvail}`;
+      isOnDeviceAiAvailable = false;
+      state.isNanoHardwareAvailable = false;
+    }
   } catch (err) {
     clearInterval(pollTimer);
+    clearInterval(progressTimer);
     // Re-check availability in case model download completed or is still underway
     try {
       const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
       if (lm && typeof lm.availability === 'function') {
         const curAvail = await lm.availability();
-        if (curAvail === 'available' || curAvail === 'readily') {
+        if (curAvail === 'available') {
+          downloadPercent = 100;
           onDeviceStatus = 'available';
           onDeviceStatusDetail = 'Gemini Nano is available on-device';
           isOnDeviceAiAvailable = true;
@@ -597,6 +623,7 @@ async function triggerOnDeviceDownload() {
           updateEngineAuditUI();
           return;
         } else if (curAvail === 'downloadable') {
+          downloadPercent = 0;
           onDeviceStatus = 'downloadable';
           onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to retry)';
           isOnDeviceAiAvailable = false;
@@ -609,6 +636,7 @@ async function triggerOnDeviceDownload() {
     } catch (_) {}
 
     console.warn('[On-Device AI Trigger]:', err.message);
+    downloadPercent = 0;
     onDeviceStatus = 'unavailable';
     onDeviceStatusDetail = `Status: ${err.message || 'On-device model unavailable'}`;
     isOnDeviceAiAvailable = false;
@@ -702,7 +730,7 @@ async function redactPiiOnDevice(text) {
   }
 
   // 1. Try on-device Gemini Nano via Firebase AI Logic ONLY_ON_DEVICE model first
-  if (isOnDeviceAiAvailable) {
+  if (state.isNanoHardwareAvailable || isOnDeviceAiAvailable) {
     try {
       const prompt = `Remove any personally identifiable information (person names, phone numbers, email addresses, SSNs, badge/ID numbers, street addresses) from this medical triage note by replacing them with [REDACTED]. Keep all clinical symptoms, vitals, age, sex, and injury details unchanged. Return ONLY the sanitized text.\n\nText: "${cleanInput}"`;
       const timeoutPromise = new Promise((_, reject) =>
@@ -917,23 +945,29 @@ Responder note: "${cleanInput}"`;
     let actualEngine = 'RULE_FALLBACK';
 
     if (isOffline) {
-      if (isOnDeviceAiAvailable) {
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('On-device intake timeout')), 4000)
-        );
-        const result = await Promise.race([
-          onDeviceOnlyModel.generateContent(extractionPrompt),
-          timeoutPromise
-        ]);
-        const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
-        state.lastOnDeviceLatencyMs = latencyMs;
-        const source = result.response?.inferenceSource || result.inferenceSource;
-        actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
-          ? 'ON_DEVICE_NANO'
-          : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
-            ? 'CLOUD_GEMINI'
-            : 'UNKNOWN';
-        responseText = result.response?.text?.() || result.text;
+      if (state.isNanoHardwareAvailable || isOnDeviceAiAvailable) {
+        try {
+          const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('On-device intake timeout')), 4000)
+          );
+          const result = await Promise.race([
+            onDeviceOnlyModel.generateContent(extractionPrompt),
+            timeoutPromise
+          ]);
+          const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
+          state.lastOnDeviceLatencyMs = latencyMs;
+          const source = result.response?.inferenceSource || result.inferenceSource;
+          actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+            ? 'ON_DEVICE_NANO'
+            : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+              ? 'CLOUD_GEMINI'
+              : 'UNKNOWN';
+          responseText = result.response?.text?.() || result.text;
+        } catch (offlineAiErr) {
+          console.warn('[Offline on-device intake failed, falling back to rule engine]:', offlineAiErr.message);
+          responseText = null;
+          actualEngine = 'RULE_FALLBACK';
+        }
       }
     } else {
       const result = await intakeHybridModel.generateContent(extractionPrompt);
@@ -1094,7 +1128,7 @@ Format cleanly with numbered items 1., 2., 3. and bullet points.`;
 
   // If severed grid simulation is active or offline:
   if (isOffline) {
-    if (isOnDeviceAiAvailable) {
+    if (state.isNanoHardwareAvailable || isOnDeviceAiAvailable) {
       try {
         const timeoutPromise = new Promise((_, reject) =>
           setTimeout(() => reject(new Error('On-device synthesis timeout')), 5000)
@@ -2163,18 +2197,24 @@ function setupEventListeners() {
 
       try {
         const result = await processVoiceIntakeHybrid(text);
-        if (result.hasMissingVitals) {
+        if (result && result.hasMissingVitals) {
           // Under-triage safety: Open START checklist prefilled and require confirmation before saving
           openStartModalWithPrefill(result);
           if (els.findingsTextarea) els.findingsTextarea.value = '';
-        } else {
+        } else if (result && result.casualty) {
           await saveCasualtyToFirestore(result.casualty);
           if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
           if (els.findingsTextarea) els.findingsTextarea.value = '';
           openDetailSheet(result.casualty);
         }
       } catch (e) {
-        alert('Intake processing error: ' + e.message);
+        console.warn('[Unhandled intake error, executing fallback]:', e.message);
+        const fallbackCas = TriageEngine.parseVoiceDictation(text);
+        fallbackCas.intakeEngine = 'RULE_FALLBACK';
+        await saveCasualtyToFirestore(fallbackCas);
+        if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
+        if (els.findingsTextarea) els.findingsTextarea.value = '';
+        openDetailSheet(fallbackCas);
       } finally {
         els.processIntakeBtn.disabled = false;
         if (els.processIntakeText) els.processIntakeText.textContent = 'Process with Firebase AI Logic';
