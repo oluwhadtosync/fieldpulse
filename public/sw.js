@@ -8,9 +8,7 @@ const PRECACHE_ASSETS = [
   '/app.css',
   '/app.js',
   '/manifest.json',
-  '/icon.svg',
-  '/icon-192.png',
-  '/icon-512.png'
+  '/icon.svg'
 ];
 
 // Install: Cache core application assets & skip waiting immediately

@@ -45,8 +45,8 @@ import {
   InferenceSource
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
 
-// Configuration read from committed, public firebase-config.js (no hard-coded credentials/placeholders in source)
-import { firebaseConfig, recaptchaSiteKey } from './firebase-config.js';
+// Configuration read from committed, public firebase-config.js (written by Backend helper)
+import { firebaseConfig, appCheckSiteKey } from './firebase-config.js';
 
 // --- 1. FIREBASE INITIALIZATION & SECURITY (APP CHECK) ---
 const firebaseApp = initializeApp(firebaseConfig);
@@ -57,27 +57,14 @@ const isLocalhost = typeof window !== 'undefined' && (
   location.hostname === '[::1]'
 );
 
-// Detect placeholder values in firebase-config.js
-function isPlaceholderConfig() {
-  const isKeyPlaceholder = !recaptchaSiteKey ||
-    recaptchaSiteKey.startsWith('6Ld_fieldpulse') ||
-    recaptchaSiteKey.includes('TODO') ||
-    recaptchaSiteKey.length < 20;
-
-  const isAppIdPlaceholder = !firebaseConfig.appId ||
-    firebaseConfig.appId.endsWith('fieldpulse-web-client') ||
-    firebaseConfig.appId.includes('TODO') ||
-    !/^[0-9]+:[0-9]+:web:[0-9a-fA-F]{8,}$/.test(firebaseConfig.appId);
-
-  return { isKeyPlaceholder, isAppIdPlaceholder };
-}
-
 let appCheckInstance = null;
 let appCheckStatus = {
   state: 'UNCONFIGURED', // 'VERIFIED' | 'FAILED' | 'UNCONFIGURED'
   reason: '',
   provider: 'None'
 };
+
+initAppCheck();
 
 // Helper to display clear on-screen error if App Check fails
 function showAppCheckError(msg) {
@@ -141,7 +128,12 @@ function updateAppCheckUI() {
 }
 
 function initAppCheck() {
-  const { isKeyPlaceholder, isAppIdPlaceholder } = isPlaceholderConfig();
+  if (!appCheckSiteKey || !firebaseConfig?.appId) {
+    appCheckStatus.state = 'UNCONFIGURED';
+    appCheckStatus.reason = 'Missing Firebase config or App Check site key in firebase-config.js';
+    updateAppCheckUI();
+    return;
+  }
 
   if (isLocalhost) {
     appCheckStatus.provider = 'Debug Token (Localhost)';
@@ -151,7 +143,7 @@ function initAppCheck() {
       self.FIREBASE_APPCHECK_DEBUG_TOKEN = storedToken.trim();
       try {
         appCheckInstance = initializeAppCheck(firebaseApp, {
-          provider: new ReCaptchaEnterpriseProvider(isKeyPlaceholder ? '6Le-placeholder-debug' : recaptchaSiteKey),
+          provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
           isTokenAutoRefreshEnabled: true
         });
 
@@ -180,17 +172,9 @@ function initAppCheck() {
     }
   } else {
     appCheckStatus.provider = 'reCAPTCHA Enterprise';
-    if (isKeyPlaceholder || isAppIdPlaceholder) {
-      appCheckStatus.state = 'UNCONFIGURED';
-      appCheckStatus.reason = isKeyPlaceholder ? 'reCAPTCHA site key placeholder in firebase-config.js' : 'Web appId placeholder in firebase-config.js';
-      console.warn('[FieldPulse App Check] Placeholder config detected. App Check not configured.');
-      updateAppCheckUI();
-      return;
-    }
-
     try {
       appCheckInstance = initializeAppCheck(firebaseApp, {
-        provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
+        provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
         isTokenAutoRefreshEnabled: true
       });
 
