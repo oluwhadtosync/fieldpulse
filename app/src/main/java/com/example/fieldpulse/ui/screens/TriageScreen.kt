@@ -18,7 +18,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import com.example.fieldpulse.data.AICoreDetector
+import com.example.fieldpulse.NanoStatus
+import com.example.fieldpulse.OnDeviceStatusTracker
 import com.example.fieldpulse.data.Casualty
 import com.example.fieldpulse.data.HybridTriageAI
 import com.example.fieldpulse.data.SampleData
@@ -46,28 +47,32 @@ fun TriageScreen(
     var showIntakeDialog by remember { mutableStateOf(false) }
     var intakeInitialTab by remember { mutableIntStateOf(0) }
 
-    val context = LocalContext.current
-    val aiCoreStatus = remember { AICoreDetector.checkStatus(context) }
-    val isNanoAvailable = aiCoreStatus.isPackageInstalled && aiCoreStatus.isHardwareSupported
+    val nanoStatus = OnDeviceStatusTracker.status
+    val isNanoAvailable = nanoStatus == NanoStatus.AVAILABLE
     val isCloudOnline = isDeviceOnline && !airplaneModeSimulated
 
     val engineChipText = when {
         isNanoAvailable -> "NANO AVAILABLE"
+        nanoStatus == NanoStatus.DOWNLOADING -> "DOWNLOADING NANO"
         isCloudOnline -> "CLOUD HYBRID"
         else -> "RULE FALLBACK"
     }
     val engineChipBg = when {
         isNanoAvailable -> Color(0xFFE8F5E9)
+        nanoStatus == NanoStatus.DOWNLOADING -> Color(0xFFFEF3C7)
         isCloudOnline -> Color(0xFFE0F2FE)
         else -> Color(0xFFFEF3C7)
     }
     val engineChipColor = when {
         isNanoAvailable -> Color(0xFF2E7D32)
+        nanoStatus == NanoStatus.DOWNLOADING -> Color(0xFFB45309)
         isCloudOnline -> Color(0xFF0284C7)
         else -> Color(0xFFB45309)
     }
     val engineSubtitle = when {
         isNanoAvailable -> "Speech & wound assessment processed on-device via Gemini Nano"
+        nanoStatus == NanoStatus.DOWNLOADING -> "On-device model weights are downloading in background"
+        nanoStatus == NanoStatus.DOWNLOADABLE -> "On-device model downloadable in AI Engine settings"
         isCloudOnline -> "Speech & wound assessment processed via Firebase AI Logic (Gemini 2.5 Flash)"
         else -> "Speech & wound assessment processed via deterministic START protocol fallback"
     }

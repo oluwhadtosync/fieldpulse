@@ -44,6 +44,10 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+        // Required because firebase-auth:25.0.0 (firebase-auth-api) and
+        // com.google.mlkit:genai-schema:1.0.0-alpha2 (transitive dependency of firebase-ai-ondevice)
+        // are compiled with Kotlin metadata binary version 2.4.0, which causes Kotlin 2.2.20 compiler
+        // to fail with "Module was compiled with an incompatible version of Kotlin (metadata 2.4.0, expected 2.2.0)".
         freeCompilerArgs += listOf("-Xskip-metadata-version-check")
     }
     buildFeatures {

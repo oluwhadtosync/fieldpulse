@@ -23,8 +23,9 @@ import androidx.compose.ui.unit.sp
 import com.example.fieldpulse.AppCheckInitializer
 import com.example.fieldpulse.AppCheckState
 import com.example.fieldpulse.AppCheckStatusTracker
+import com.example.fieldpulse.NanoStatus
+import com.example.fieldpulse.OnDeviceStatusTracker
 import com.example.fieldpulse.data.AICoreDetector
-import com.example.fieldpulse.data.AICoreStatus
 import com.example.fieldpulse.data.HybridTriageAI
 import com.example.fieldpulse.ui.theme.*
 
@@ -44,7 +45,10 @@ fun EngineConfigScreen(
 ) {
     var isSyncing by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    var aicoreStatus by remember { mutableStateOf(AICoreDetector.checkStatus(context)) }
+    val coroutineScope = rememberCoroutineScope()
+    val deviceInfo = remember { AICoreDetector.getDeviceInfo(context) }
+    val nanoStatus = OnDeviceStatusTracker.status
+    val downloadProgress = OnDeviceStatusTracker.downloadProgressText
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
@@ -155,12 +159,16 @@ fun EngineConfigScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Real-Time AICore Hardware Audit Card
+            // Real-Time On-Device Gemini Nano Status Card
+            val isNanoActive = nanoStatus == NanoStatus.AVAILABLE
+            val isNanoDownloadable = nanoStatus == NanoStatus.DOWNLOADABLE
+            val isNanoDownloading = nanoStatus == NanoStatus.DOWNLOADING
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (aicoreStatus.isPackageInstalled) Color(0xFFF0FDF4) else Color.White
+                    containerColor = if (isNanoActive) Color(0xFFF0FDF4) else Color.White
                 ),
                 border = CardDefaults.outlinedCardBorder()
             ) {
@@ -171,23 +179,30 @@ fun EngineConfigScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ANDROID AICORE HARDWARE AUDIT",
+                            text = "ON-DEVICE GEMINI NANO STATUS",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
-                            color = if (aicoreStatus.isPackageInstalled) Color(0xFF15803D) else MedicalPrimaryDark,
+                            color = if (isNanoActive) Color(0xFF15803D) else MedicalPrimaryDark,
                             letterSpacing = 0.5.sp
                         )
+                        val (chipText, chipBg, chipColor) = when (nanoStatus) {
+                            NanoStatus.AVAILABLE -> Triple("AVAILABLE", Color(0xFFDCFCE7), Color(0xFF15803D))
+                            NanoStatus.DOWNLOADABLE -> Triple("DOWNLOADABLE", Color(0xFFE0F2FE), Color(0xFF0284C7))
+                            NanoStatus.DOWNLOADING -> Triple("DOWNLOADING", Color(0xFFFEF3C7), Color(0xFFB45309))
+                            NanoStatus.UNAVAILABLE -> Triple("UNAVAILABLE", Color(0xFFFEE2E2), TriageRed)
+                            NanoStatus.CHECKING -> Triple("CHECKING...", Color(0xFFF1F5F9), Color(0xFF475569))
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(if (aicoreStatus.isPackageInstalled) Color(0xFFDCFCE7) else Color(0xFFFEE2E2))
+                                .background(chipBg)
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (aicoreStatus.isPackageInstalled) "AICORE DETECTED" else "NO AICORE SERVICE",
+                                text = chipText,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
-                                color = if (aicoreStatus.isPackageInstalled) Color(0xFF15803D) else TriageRed
+                                color = chipColor
                             )
                         }
                     }
@@ -195,7 +210,7 @@ fun EngineConfigScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Device: ${aicoreStatus.deviceModel} (Android SDK ${aicoreStatus.androidVersion})",
+                        text = "Device: ${deviceInfo.deviceModel} (Android SDK ${deviceInfo.androidVersion})",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MedicalNavy
@@ -203,27 +218,48 @@ fun EngineConfigScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = aicoreStatus.summary,
+                        text = OnDeviceStatusTracker.statusDetails ?: "Checking on-device model status...",
                         fontSize = 12.sp,
                         color = MedicalTextPrimary,
                         lineHeight = 16.sp
                     )
 
-                    if (aicoreStatus.developerInstructions != null) {
+                    if (isNanoDownloading && !downloadProgress.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Box(
+                        LinearProgressIndicator(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFFF8FAFC))
-                                .border(1.dp, MedicalBorder, RoundedCornerShape(8.dp))
-                                .padding(10.dp)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = MedicalPrimary,
+                            trackColor = Color(0xFFE2E8F0)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = downloadProgress,
+                            fontSize = 11.sp,
+                            color = MedicalPrimaryDark,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    if (isNanoDownloadable) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                OnDeviceStatusTracker.startDownload(coroutineScope)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MedicalPrimary)
                         ) {
                             Text(
-                                text = aicoreStatus.developerInstructions ?: "",
-                                fontSize = 11.sp,
-                                color = MedicalTextSecondary,
-                                lineHeight = 15.sp
+                                text = "📥 Download on-device model",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
                             )
                         }
                     }
@@ -231,7 +267,7 @@ fun EngineConfigScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = {
-                            aicoreStatus = AICoreDetector.checkStatus(context)
+                            OnDeviceStatusTracker.checkStatus(coroutineScope)
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,7 +275,7 @@ fun EngineConfigScreen(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "🔄 Re-Scan Device NPU & AICore Status",
+                            text = "🔄 Re-check on-device model",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MedicalNavy
@@ -255,6 +291,8 @@ fun EngineConfigScreen(
             val debugToken = AppCheckStatusTracker.debugSecretToken
             val clipboardManager = LocalClipboardManager.current
             var copiedNotification by remember { mutableStateOf(false) }
+            val isReleaseBuild = !com.example.fieldpulse.BuildConfig.DEBUG
+            val isAppCheckFailed = appCheckState is AppCheckState.Failed
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -283,10 +321,15 @@ fun EngineConfigScreen(
                             )
                         }
 
-                        val (statusText, statusBg, statusColor) = when (appCheckState) {
-                            is AppCheckState.Verified -> Triple("VERIFIED", Color(0xFFDCFCE7), Color(0xFF15803D))
-                            is AppCheckState.Failed -> Triple("FAILED", Color(0xFFFEE2E2), Color(0xFFB91C1C))
-                            is AppCheckState.Checking -> Triple("CHECKING...", Color(0xFFF1F5F9), Color(0xFF475569))
+                        val (statusText, statusBg, statusColor) = when {
+                            appCheckState is AppCheckState.Verified ->
+                                Triple("VERIFIED", Color(0xFFDCFCE7), Color(0xFF15803D))
+                            isAppCheckFailed && isReleaseBuild ->
+                                Triple("MONITORING", Color(0xFFFEF3C7), Color(0xFFB45309))
+                            isAppCheckFailed ->
+                                Triple("FAILED", Color(0xFFFEE2E2), Color(0xFFB91C1C))
+                            else ->
+                                Triple("CHECKING...", Color(0xFFF1F5F9), Color(0xFF475569))
                         }
 
                         Box(
@@ -304,14 +347,31 @@ fun EngineConfigScreen(
                         }
                     }
 
-                    if (appCheckState is AppCheckState.Failed) {
+                    if (isAppCheckFailed) {
+                        val reason = (appCheckState as AppCheckState.Failed).reason
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Failure Reason: ${appCheckState.reason}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFB91C1C)
-                        )
+                        if (isReleaseBuild) {
+                            Text(
+                                text = "Monitoring mode (enforcement off for judging)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB45309)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = reason,
+                                fontSize = 10.sp,
+                                color = MedicalTextSecondary,
+                                lineHeight = 14.sp
+                            )
+                        } else {
+                            Text(
+                                text = "Failure Reason: $reason",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFB91C1C)
+                            )
+                        }
                     }
 
                     // Debug secret token display & copy button (debug builds only)

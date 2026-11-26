@@ -7,17 +7,19 @@ import android.os.Build
 data class AICoreStatus(
     val isPackageInstalled: Boolean,
     val aicoreVersion: String?,
-    val isHardwareSupported: Boolean,
     val deviceModel: String,
-    val androidVersion: Int,
-    val summary: String,
-    val developerInstructions: String?
+    val androidVersion: Int
 )
 
+/**
+ * Provides hardware device information and checks if Android AICore system package is present.
+ * Model availability, download state, and execution readiness are governed by OnDeviceStatusTracker
+ * using FirebaseAIOnDevice.
+ */
 object AICoreDetector {
     private const val AICORE_PACKAGE = "com.google.android.aicore"
 
-    fun checkStatus(context: Context): AICoreStatus {
+    fun getDeviceInfo(context: Context): AICoreStatus {
         val pm = context.packageManager
         var isInstalled = false
         var version: String? = null
@@ -33,38 +35,11 @@ object AICoreDetector {
         val model = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
         val sdk = Build.VERSION.SDK_INT
 
-        val lowerModel = model.lowercase()
-        val isPixelSupported = lowerModel.contains("pixel 8") || lowerModel.contains("pixel 9") || lowerModel.contains("pixel 10")
-        val isSamsungSupported = lowerModel.contains("sm-s92") || lowerModel.contains("s24") || lowerModel.contains("s25") || lowerModel.contains("z fold6") || lowerModel.contains("z flip6")
-        val isHardwareSupported = isPixelSupported || isSamsungSupported || isInstalled
-
-        val summary = when {
-            isInstalled && isHardwareSupported ->
-                "AICore is active ($version). Real Gemini Nano runs on-device via Firebase AI Logic with zero network dependency."
-            isInstalled && !isHardwareSupported ->
-                "Google AICore is installed ($version). Enable 'AICore Settings' in Developer Options to activate Gemini Nano weights."
-            isHardwareSupported && !isInstalled ->
-                "Your device ($model) supports Gemini Nano, but the Google Play AICore system service is not installed yet."
-            else ->
-                "Device ($model) does not bundle Android AICore. Firebase AI Logic routes via cloud when online, or deterministic rule fallback when offline."
-        }
-
-        val instructions = if (!isInstalled || !isHardwareSupported) {
-            "How to test real Gemini Nano:\n" +
-            "1. Requires supported hardware (Google Pixel 8/9/10, Samsung Galaxy S24/S25).\n" +
-            "2. Go to Settings -> About Phone -> tap 'Build Number' 7 times for Developer Options.\n" +
-            "3. Go to System -> Developer Options -> AICore Settings -> enable Gemini Nano.\n" +
-            "4. Keep phone on Wi-Fi while AICore downloads the on-device model weights."
-        } else null
-
         return AICoreStatus(
             isPackageInstalled = isInstalled,
             aicoreVersion = version,
-            isHardwareSupported = isHardwareSupported,
             deviceModel = model,
-            androidVersion = sdk,
-            summary = summary,
-            developerInstructions = instructions
+            androidVersion = sdk
         )
     }
 }

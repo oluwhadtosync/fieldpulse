@@ -113,6 +113,26 @@ class HybridTriageAI {
         else -> InferenceEngineType.UNKNOWN
     }
 
+    /**
+     * Executes a tiny ONLY_ON_DEVICE prompt with a minimal token limit to test
+     * whether Gemini Nano is operational locally on this device.
+     */
+    @OptIn(PublicPreviewAPI::class)
+    suspend fun pingOnDevice(): Boolean {
+        return try {
+            val model = buildHybridModel(
+                inferenceMode = InferenceMode.ONLY_ON_DEVICE,
+                temperatureValue = 0.0f,
+                maxTokens = 5
+            )
+            val response = model.generateContent("ping")
+            !response.text.isNullOrBlank()
+        } catch (e: Exception) {
+            Log.d(TAG, "On-device ping check failed: ${e.message}")
+            false
+        }
+    }
+
     @OptIn(PublicPreviewAPI::class)
     private fun buildHybridModel(
         inferenceMode: InferenceMode,
