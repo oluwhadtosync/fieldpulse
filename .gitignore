@@ -1,2 +1,46 @@
+# Contest, test, and preview artifacts
+build.log
+plan.json
+.selftest/
+samples/
+attachments/
+.looks/
+.agents/
+.claude/
+.app-name
+
+# Root convenience symlinks for PRoot VM preview
+/app
+/build.gradle.kts
+/settings.gradle.kts
+/gradle.properties
+/local.properties
+/build.sh
+/CLAUDE.md
+/AGENTS.md
+/GEMINI.md
+/BACKEND.md
+/tests
+
+# Gradle & Build Artifacts
+.gradle/
+.kotlin/
+build/
+**/build/
+*.apk
+*.aab
+
+# Firebase Credentials & Local State
+app/google-services.json
+android/app/google-services.json
+.firebase/
+firebase-debug.log
+BACKEND.md
+android/BACKEND.md
+
+# Process & Node Logs
 *.log
 *.pid
+node_modules/
+web/node_modules/
+.DS_Store

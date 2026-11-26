@@ -1,15 +1,30 @@
 {
+  "firestore": {
+    "rules": "android\/firestore.rules"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "anonymous": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "FieldPulse AI",
+        "authorizedRedirectUris": [
+          "https:\/\/fieldpulse-093d.firebaseapp.com\/__\/auth\/handler"
+        ]
+      }
+    }
+  },
   "hosting": {
-    "public": "public",
+    "public": "web\/public",
     "ignore": [
       "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
+      "**\/.*",
+      "**\/node_modules\/**"
     ],
     "rewrites": [
       {
         "source": "**",
-        "destination": "/index.html"
+        "destination": "\/index.html"
       }
     ]
   }

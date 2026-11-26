@@ -1,0 +1,6 @@
+{
+  "app": {
+    "start": "node server.js",
+    "ready": "FieldPulse Multi-Platform server running at"
+  }
+}

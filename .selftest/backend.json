@@ -1,84 +1,67 @@
 {
- "at": 1795631552646,
- "kind": "app",
+ "at": 1795636216122,
+ "kind": "database",
  "live": null,
  "quick": true,
  "buyers": 10,
  "parts": {
-  "rush": {
-   "title": "The rush",
-   "ran": false,
-   "skipped": "The map has no \"order\": add how an order is placed",
-   "checks": [],
-   "stats": null,
-   "score": null
-  },
-  "trickster": {
-   "title": "The trickster",
+  "stranger": {
+   "title": "The stranger",
    "ran": true,
    "skipped": null,
    "checks": [
     {
-     "name": "The order checks",
-     "result": "skip",
-     "detail": "Not tested: no test order went in",
-     "fix": ""
-    },
-    {
-     "name": "Opened the owner's data without signing in",
-     "result": "skip",
-     "detail": "Not tested: the map has no \"owner\" pages",
-     "fix": ""
-    },
-    {
-     "name": "Guessed the owner password many times",
-     "result": "skip",
-     "detail": "Not tested: the map has no owner \"login\"",
-     "fix": ""
-    },
-    {
-     "name": "Asked for the server's own files",
+     "name": "“users”: only the right people see and change it",
      "result": "pass",
-     "detail": "Stopped: only the public pages are served",
-     "fix": "The server hands out its own files. Serve only the public folder, and never paths with “..”."
+     "detail": "Each member sees only their own (its id)",
+     "fix": "",
+     "table": "users"
+    },
+    {
+     "name": "“casualties”: only the right people see and change it",
+     "result": "pass",
+     "detail": "Only the server reads and changes it",
+     "fix": "",
+     "table": "casualties"
     }
    ],
-   "stats": null,
+   "stats": {
+    "flavour": "firebase",
+    "schema": "firestore.rules",
+    "matrix": [
+     {
+      "table": "users",
+      "owner": "its id",
+      "rls": true,
+      "stranger": {
+       "read": false,
+       "write": false
+      },
+      "other": {
+       "read": false,
+       "write": false
+      },
+      "own": {
+       "read": true
+      }
+     },
+     {
+      "table": "casualties",
+      "owner": null,
+      "rls": true,
+      "stranger": {
+       "read": false,
+       "write": false
+      },
+      "members": {
+       "write": false
+      }
+     }
+    ]
+   },
    "score": 100
-  },
-  "payments": {
-   "title": "Payment day",
-   "ran": false,
-   "skipped": "The map has no \"order\": add how an order is placed",
-   "checks": [],
-   "stats": null,
-   "score": null
-  },
-  "auditor": {
-   "title": "The auditor",
-   "ran": false,
-   "skipped": "The map has no \"order\": add how an order is placed",
-   "checks": [],
-   "stats": null,
-   "score": null
-  },
-  "stranger": {
-   "title": "The stranger",
-   "ran": false,
-   "skipped": "No database schema or rules found in this project",
-   "checks": [],
-   "stats": null,
-   "score": null
   }
  },
  "score": 100,
- "problems": [],
- "map": [
-  {
-   "name": "Start the server",
-   "what": "node server.js",
-   "ok": true,
-   "detail": ""
-  }
- ]
+ "problems": []
 }

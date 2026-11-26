@@ -1,6 +1,9 @@
 {
-  "app": {
-    "start": "node server.js",
-    "ready": "FieldPulse Multi-Platform server running at"
-  }
+  "data": [
+    {
+      "table": "casualties",
+      "shared": true,
+      "membersWrite": true
+    }
+  ]
 }

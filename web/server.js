@@ -32,9 +32,9 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://accounts.google.com https://www.google.com https://www.google.com/recaptcha/ https://www.recaptcha.net",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net",
-    "frame-src 'self' https://accounts.google.com https://www.google.com https://recaptcha.google.com https://www.recaptcha.net",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://accounts.google.com/gsi/",
+    "frame-src 'self' https://accounts.google.com https://www.google.com https://recaptcha.google.com https://www.recaptcha.net https://fieldpulse-093d.firebaseapp.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: https://*.googleusercontent.com https://www.gstatic.com",
     "media-src 'self' blob:",

@@ -22,7 +22,9 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
-  linkWithCredential
+  linkWithCredential,
+  signInWithPopup,
+  linkWithPopup
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   initializeFirestore,
@@ -425,75 +427,54 @@ const state = {
   isListening: false
 };
 
-// --- 4. ON-DEVICE GEMINI NANO AVAILABILITY PROBE (FIREBASE AI LOGIC) ---
+// --- 4. ON-DEVICE GEMINI NANO AVAILABILITY PROBE (LanguageModel.availability()) ---
 let isOnDeviceAiAvailable = false;
-let onDeviceStatus = 'unavailable'; // 'unavailable' | 'downloadable' | 'downloading' | 'ready'
-let onDeviceStatusDetail = 'Checking browser AI capabilities...';
+let onDeviceStatus = 'unavailable'; // 'available' | 'downloadable' | 'downloading' | 'unavailable'
+let onDeviceStatusDetail = 'Checking on-device LanguageModel availability...';
 
 async function probeOnDeviceSilently() {
   try {
     if (typeof window === 'undefined') return;
-    const hasAi = typeof window.ai !== 'undefined' || typeof window.model !== 'undefined';
-    if (!hasAi) {
+    const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
+    if (!lm || typeof lm.availability !== 'function') {
       onDeviceStatus = 'unavailable';
-      onDeviceStatusDetail = 'Chrome built-in AI not detected (Requires Chrome 131+ flags)';
+      onDeviceStatusDetail = 'LanguageModel API not exposed on this platform';
       isOnDeviceAiAvailable = false;
       state.isNanoHardwareAvailable = false;
       updateOnDeviceUI();
       return;
     }
 
-    if (window.ai?.languageModel?.availability) {
-      const avail = await window.ai.languageModel.availability();
-      if (avail === 'readily') {
-        onDeviceStatus = 'ready';
-        onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
-        isOnDeviceAiAvailable = true;
-        state.isNanoHardwareAvailable = true;
-      } else if (avail === 'after-download') {
-        onDeviceStatus = 'downloadable';
-        onDeviceStatusDetail = 'Gemini Nano available for download (requires user gesture)';
-        isOnDeviceAiAvailable = false;
-        state.isNanoHardwareAvailable = false;
-      } else {
-        onDeviceStatus = 'unavailable';
-        onDeviceStatusDetail = 'Model unavailable on this hardware';
-        isOnDeviceAiAvailable = false;
-        state.isNanoHardwareAvailable = false;
-      }
-    } else if (window.ai?.languageModel?.capabilities) {
-      const caps = await window.ai.languageModel.capabilities();
-      if (caps.available === 'readily') {
-        onDeviceStatus = 'ready';
-        onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
-        isOnDeviceAiAvailable = true;
-        state.isNanoHardwareAvailable = true;
-      } else if (caps.available === 'after-download') {
-        onDeviceStatus = 'downloadable';
-        onDeviceStatusDetail = 'Gemini Nano available for download (requires user gesture)';
-        isOnDeviceAiAvailable = false;
-        state.isNanoHardwareAvailable = false;
-      } else {
-        onDeviceStatus = 'unavailable';
-        onDeviceStatusDetail = 'Model unavailable on this hardware';
-        isOnDeviceAiAvailable = false;
-        state.isNanoHardwareAvailable = false;
-      }
-    } else {
-      // Fallback: indicate downloadable so user gesture can test
+    const avail = await lm.availability();
+    if (avail === 'available' || avail === 'readily') {
+      onDeviceStatus = 'available';
+      onDeviceStatusDetail = 'Gemini Nano is available on-device';
+      isOnDeviceAiAvailable = true;
+      state.isNanoHardwareAvailable = true;
+    } else if (avail === 'downloadable' || avail === 'after-download') {
       onDeviceStatus = 'downloadable';
-      onDeviceStatusDetail = 'Click Enable to initialize/download model';
+      onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to trigger model download)';
+      isOnDeviceAiAvailable = false;
+      state.isNanoHardwareAvailable = false;
+    } else if (avail === 'downloading') {
+      onDeviceStatus = 'downloading';
+      onDeviceStatusDetail = 'Gemini Nano model download in progress...';
+      isOnDeviceAiAvailable = false;
+      state.isNanoHardwareAvailable = false;
+    } else {
+      onDeviceStatus = 'unavailable';
+      onDeviceStatusDetail = 'Gemini Nano is unavailable on this device';
       isOnDeviceAiAvailable = false;
       state.isNanoHardwareAvailable = false;
     }
-  } catch (_) {
-    // Probe silently without error logging on page load
+  } catch (err) {
     onDeviceStatus = 'unavailable';
-    onDeviceStatusDetail = 'On-device AI not available';
+    onDeviceStatusDetail = `Availability probe: ${err.message || 'unavailable'}`;
     isOnDeviceAiAvailable = false;
     state.isNanoHardwareAvailable = false;
   }
   updateOnDeviceUI();
+  updateEngineAuditUI();
 }
 
 function updateOnDeviceUI() {
@@ -504,9 +485,9 @@ function updateOnDeviceUI() {
   const statusText = document.getElementById('onDeviceStatusText');
 
   if (nanoStatusChip) {
-    if (onDeviceStatus === 'ready') {
+    if (onDeviceStatus === 'available') {
       nanoStatusChip.className = 'status-chip green';
-      nanoStatusChip.textContent = 'READY';
+      nanoStatusChip.textContent = 'AVAILABLE';
     } else if (onDeviceStatus === 'downloading') {
       nanoStatusChip.className = 'status-chip blue';
       nanoStatusChip.textContent = 'DOWNLOADING';
@@ -520,7 +501,7 @@ function updateOnDeviceUI() {
   }
 
   if (specNanoStatus) {
-    specNanoStatus.textContent = onDeviceStatus === 'ready' ? 'Active (Built-In Gemini Nano)' : 'Inactive';
+    specNanoStatus.textContent = onDeviceStatus === 'available' ? 'Active (Built-In Gemini Nano)' : 'Inactive';
   }
 
   if (specNanoDetail) {
@@ -532,7 +513,7 @@ function updateOnDeviceUI() {
   }
 
   if (btn) {
-    if (onDeviceStatus === 'ready') {
+    if (onDeviceStatus === 'available') {
       btn.disabled = false;
       btn.innerHTML = '✓ On-Device AI Active (Re-probe)';
       btn.className = 'btn btn-secondary btn-block';
@@ -554,7 +535,7 @@ function updateOnDeviceUI() {
   // Update instant intake summary badge
   const summaryBadge = document.getElementById('intakeEngineSummaryBadge');
   if (summaryBadge) {
-    if (onDeviceStatus === 'ready') {
+    if (onDeviceStatus === 'available') {
       summaryBadge.textContent = '⚡ Gemini Nano On-Device';
       summaryBadge.className = 'latency-tag green';
     } else {
@@ -566,42 +547,70 @@ function updateOnDeviceUI() {
 
 async function triggerOnDeviceDownload() {
   onDeviceStatus = 'downloading';
-  onDeviceStatusDetail = 'Starting model download via user gesture...';
+  onDeviceStatusDetail = 'Starting model download via Firebase AI Logic user gesture...';
   updateOnDeviceUI();
 
-  try {
-    // 1. If window.ai.languageModel.create supports progress monitor
-    if (window.ai?.languageModel?.create) {
-      try {
-        const session = await window.ai.languageModel.create({
-          monitor(m) {
-            m.addEventListener('downloadprogress', (e) => {
-              const pct = e.total ? Math.round((e.loaded / e.total) * 100) : 0;
-              onDeviceStatus = 'downloading';
-              onDeviceStatusDetail = `Downloading Gemini Nano model: ${pct}%`;
-              updateOnDeviceUI();
-            });
-          }
-        });
-        session.destroy?.();
-      } catch (err) {
-        console.debug('Direct Prompt API create note:', err.message);
+  // Polling loop to re-check availability while it downloads
+  const pollTimer = setInterval(async () => {
+    try {
+      const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
+      if (lm && typeof lm.availability === 'function') {
+        const curAvail = await lm.availability();
+        if (curAvail === 'available' || curAvail === 'readily') {
+          clearInterval(pollTimer);
+          onDeviceStatus = 'available';
+          onDeviceStatusDetail = 'Gemini Nano is available on-device';
+          isOnDeviceAiAvailable = true;
+          state.isNanoHardwareAvailable = true;
+          updateOnDeviceUI();
+          updateEngineAuditUI();
+        } else if (curAvail === 'downloading') {
+          onDeviceStatus = 'downloading';
+          onDeviceStatusDetail = 'Gemini Nano model download in progress...';
+          updateOnDeviceUI();
+        }
       }
-    }
+    } catch (_) {}
+  }, 1000);
 
-    // 2. Trigger Firebase AI Logic ONLY_ON_DEVICE model
-    onDeviceStatusDetail = 'Testing Firebase AI Logic ONLY_ON_DEVICE model...';
-    updateOnDeviceUI();
-
+  try {
+    // Trigger download only through Firebase AI Logic ONLY_ON_DEVICE model (user gesture)
     await onDeviceOnlyModel.generateContent('ping');
-    onDeviceStatus = 'ready';
-    onDeviceStatusDetail = 'Gemini Nano Ready & Downloaded (On-Device)';
+    clearInterval(pollTimer);
+    onDeviceStatus = 'available';
+    onDeviceStatusDetail = 'Gemini Nano is available on-device';
     isOnDeviceAiAvailable = true;
     state.isNanoHardwareAvailable = true;
   } catch (err) {
+    clearInterval(pollTimer);
+    // Re-check availability in case model download completed or is still underway
+    try {
+      const lm = typeof LanguageModel !== 'undefined' ? LanguageModel : null;
+      if (lm && typeof lm.availability === 'function') {
+        const curAvail = await lm.availability();
+        if (curAvail === 'available' || curAvail === 'readily') {
+          onDeviceStatus = 'available';
+          onDeviceStatusDetail = 'Gemini Nano is available on-device';
+          isOnDeviceAiAvailable = true;
+          state.isNanoHardwareAvailable = true;
+          updateOnDeviceUI();
+          updateEngineAuditUI();
+          return;
+        } else if (curAvail === 'downloadable') {
+          onDeviceStatus = 'downloadable';
+          onDeviceStatusDetail = 'Gemini Nano is downloadable (click Enable to retry)';
+          isOnDeviceAiAvailable = false;
+          state.isNanoHardwareAvailable = false;
+          updateOnDeviceUI();
+          updateEngineAuditUI();
+          return;
+        }
+      }
+    } catch (_) {}
+
     console.warn('[On-Device AI Trigger]:', err.message);
     onDeviceStatus = 'unavailable';
-    onDeviceStatusDetail = `Activation failed: ${err.message || 'Requires Chrome on-device flags'}`;
+    onDeviceStatusDetail = `Status: ${err.message || 'On-device model unavailable'}`;
     isOnDeviceAiAvailable = false;
     state.isNanoHardwareAvailable = false;
   }
@@ -2386,6 +2395,42 @@ function setupEventListeners() {
       els.tabSignIn.classList.remove('active');
       if (els.regExtraFields) els.regExtraFields.style.display = 'block';
       if (els.authSubmitBtn) els.authSubmitBtn.textContent = 'Create Responder Account';
+    });
+  }
+
+  // Google Auth Button (Firebase Auth popup & GIS link)
+  if (els.googleAuthBtn) {
+    els.googleAuthBtn.addEventListener('click', async () => {
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        let userCredential;
+        if (auth.currentUser && auth.currentUser.isAnonymous) {
+          try {
+            userCredential = await linkWithPopup(auth.currentUser, provider);
+            alert(`✓ Google Account linked! Your guest triage records are preserved under ${userCredential.user.email}.`);
+          } catch (linkErr) {
+            if (linkErr.code === 'auth/credential-already-in-use') {
+              userCredential = await signInWithPopup(auth, provider);
+              alert(`✓ Signed in with Google as ${userCredential.user.email}. Note: Guest records stay with the guest session.`);
+            } else {
+              throw linkErr;
+            }
+          }
+        } else {
+          userCredential = await signInWithPopup(auth, provider);
+          alert(`✓ Signed in with Google as ${userCredential.user.email}!`);
+        }
+        if (els.authModal) els.authModal.style.display = 'none';
+      } catch (err) {
+        if (err.code !== 'auth/popup-closed-by-user') {
+          console.error('[Google Sign-In Error]:', err);
+          if (els.authErrorBanner && els.authErrorMsg) {
+            els.authErrorMsg.textContent = `Google Sign-In failed: ${err.message}`;
+            els.authErrorBanner.style.display = 'block';
+          }
+        }
+      }
     });
   }
 

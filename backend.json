@@ -1,0 +1,18 @@
+{
+  "auth": ["email", "google", "anonymous"],
+  "firestore": true,
+  "rules": "android/firestore.rules",
+  "rulesSummary": [
+    "Responders can sign in with Email, Google, or anonymously during field emergencies.",
+    "Casualties can be created only by the authenticated filer with schema type and length validation.",
+    "Casualties can be read by their filer or by non-anonymous responders, and updated by the filer or admin.",
+    "Admin users (request.auth.token.admin == true) have administrative authority to delete or manage all records."
+  ],
+  "serviceAccount": false,
+  "web": {
+    "config": "web/public/firebase-config.js",
+    "format": "esm",
+    "domains": ["fieldpulse-web-948323998513.europe-west1.run.app"],
+    "appCheck": true
+  }
+}
