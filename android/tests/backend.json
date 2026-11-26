@@ -1,9 +1,0 @@
-{
-  "data": [
-    {
-      "table": "casualties",
-      "shared": true,
-      "membersWrite": true
-    }
-  ]
-}

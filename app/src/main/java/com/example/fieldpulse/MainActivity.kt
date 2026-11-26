@@ -107,6 +107,9 @@ fun App() {
     }
 
     LaunchedEffect(currentUser?.uid, currentUser?.isAnonymous) {
+        // Reset the casualty list to the sample data plus the new user's cloud records.
+        // Never keep the previous user's records in memory.
+        casualties = SampleData.initialCasualties
         FirebaseSyncManager.ensureAuth { success ->
             if (success) {
                 FirebaseSyncManager.loadAllCasualtiesFromCloud(
@@ -115,15 +118,9 @@ fun App() {
                         firestoreErrorMessage = err
                     }
                 ) { cloudList ->
-                    if (cloudList.isNotEmpty()) {
-                        val currentList = casualties
-                        val localIds = currentList.map { it.id }.toSet()
-                        val newFromCloud = cloudList.filter { it.id !in localIds }
-                        val merged = currentList.map { local ->
-                            cloudList.find { it.id == local.id } ?: local
-                        } + newFromCloud
-                        casualties = merged
-                    }
+                    val base = SampleData.initialCasualties
+                    val cloudIds = cloudList.map { it.id }.toSet()
+                    casualties = base.filter { it.id !in cloudIds } + cloudList
                 }
                 FirebaseSyncManager.startRealtimeListener(
                     onError = { err ->
@@ -131,15 +128,9 @@ fun App() {
                         firestoreErrorMessage = err
                     }
                 ) { cloudList ->
-                    if (cloudList.isNotEmpty()) {
-                        val currentList = casualties
-                        val localIds = currentList.map { it.id }.toSet()
-                        val newFromCloud = cloudList.filter { it.id !in localIds }
-                        val merged = currentList.map { local ->
-                            cloudList.find { it.id == local.id } ?: local
-                        } + newFromCloud
-                        casualties = merged
-                    }
+                    val base = SampleData.initialCasualties
+                    val cloudIds = cloudList.map { it.id }.toSet()
+                    casualties = base.filter { it.id !in cloudIds } + cloudList
                 }
             }
         }
@@ -282,39 +273,24 @@ fun App() {
             onAuthSuccess = {
                 val newUser = FirebaseAuth.getInstance().currentUser
                 currentUser = newUser
+                casualties = SampleData.initialCasualties
                 FirebaseSyncManager.loadAllCasualtiesFromCloud { cloudList ->
-                    if (cloudList.isNotEmpty()) {
-                        val currentList = casualties
-                        val localIds = currentList.map { it.id }.toSet()
-                        val newFromCloud = cloudList.filter { it.id !in localIds }
-                        val merged = currentList.map { local ->
-                            cloudList.find { it.id == local.id } ?: local
-                        } + newFromCloud
-                        casualties = merged
-                    }
+                    val base = SampleData.initialCasualties
+                    val cloudIds = cloudList.map { it.id }.toSet()
+                    casualties = base.filter { it.id !in cloudIds } + cloudList
                 }
             },
-            onCasualtiesTransferred = { oldUid, newUid, newName ->
-                casualties = casualties.map {
-                    if (it.filedByUid == oldUid || it.filedByUid == "guest_field_unit") {
-                        it.copy(filedByUid = newUid, filedByName = newName)
-                    } else it
-                }
+            onCasualtiesTransferred = { _, _, _ ->
+                // Account linking preserves UID; distinct accounts retain own scoped cloud records
             },
             onSelectCasualty = { cas ->
                 selectedCasualtyForDetail = cas
             },
             onRefreshCloudCasualties = {
                 FirebaseSyncManager.loadAllCasualtiesFromCloud { cloudList ->
-                    if (cloudList.isNotEmpty()) {
-                        val currentList = casualties
-                        val localIds = currentList.map { it.id }.toSet()
-                        val newFromCloud = cloudList.filter { it.id !in localIds }
-                        val merged = currentList.map { local ->
-                            cloudList.find { it.id == local.id } ?: local
-                        } + newFromCloud
-                        casualties = merged
-                    }
+                    val base = SampleData.initialCasualties
+                    val cloudIds = cloudList.map { it.id }.toSet()
+                    casualties = base.filter { it.id !in cloudIds } + cloudList
                 }
             }
         )

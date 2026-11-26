@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.example.fieldpulse.data.AICoreDetector
 import com.example.fieldpulse.data.Casualty
 import com.example.fieldpulse.data.HybridTriageAI
 import com.example.fieldpulse.data.SampleData
@@ -43,6 +45,32 @@ fun TriageScreen(
     var selectedCategoryFilter by remember { mutableStateOf<TriageCategory?>(null) }
     var showIntakeDialog by remember { mutableStateOf(false) }
     var intakeInitialTab by remember { mutableIntStateOf(0) }
+
+    val context = LocalContext.current
+    val aiCoreStatus = remember { AICoreDetector.checkStatus(context) }
+    val isNanoAvailable = aiCoreStatus.isPackageInstalled && aiCoreStatus.isHardwareSupported
+    val isCloudOnline = isDeviceOnline && !airplaneModeSimulated
+
+    val engineChipText = when {
+        isNanoAvailable -> "NANO AVAILABLE"
+        isCloudOnline -> "CLOUD HYBRID"
+        else -> "RULE FALLBACK"
+    }
+    val engineChipBg = when {
+        isNanoAvailable -> Color(0xFFE8F5E9)
+        isCloudOnline -> Color(0xFFE0F2FE)
+        else -> Color(0xFFFEF3C7)
+    }
+    val engineChipColor = when {
+        isNanoAvailable -> Color(0xFF2E7D32)
+        isCloudOnline -> Color(0xFF0284C7)
+        else -> Color(0xFFB45309)
+    }
+    val engineSubtitle = when {
+        isNanoAvailable -> "Speech & wound assessment processed on-device via Gemini Nano"
+        isCloudOnline -> "Speech & wound assessment processed via Firebase AI Logic (Gemini 2.5 Flash)"
+        else -> "Speech & wound assessment processed via deterministic START protocol fallback"
+    }
 
     val immediateCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.IMMEDIATE }
     val delayedCount = casualties.count { !it.needsConfirmation && it.category == TriageCategory.DELAYED }
@@ -124,19 +152,19 @@ fun TriageScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFFE0F2FE))
+                                    .background(engineChipBg)
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "AIRPLANE SAFE",
+                                    text = engineChipText,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = MedicalPrimaryDark
+                                    color = engineChipColor
                                 )
                             }
                         }
                         Text(
-                            text = "Speech & wound assessment processed on-device with zero network latency",
+                            text = engineSubtitle,
                             fontSize = 11.sp,
                             color = MedicalTextSecondary,
                             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
