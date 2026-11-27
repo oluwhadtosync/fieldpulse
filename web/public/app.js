@@ -1419,7 +1419,10 @@ function casualtyToDoc(cas) {
 async function saveCasualtyToFirestore(casualty) {
   // Demo records are local-only and must never be uploaded
   if (casualty.isDemoData) {
-    console.info('[Firestore] Skipping cloud sync for demo record:', casualty.id);
+    state.casualties = state.casualties.map(c => c.id === casualty.id ? casualty : c);
+    saveCasualtiesToLocalStorage();
+    renderRoster();
+    console.info('[Firestore] Saved demo record locally:', casualty.id);
     return;
   }
 
@@ -1700,9 +1703,9 @@ const els = {};
 function initDomReferences() {
   els.casualtyFeed = document.getElementById('casualtyFeed');
   els.rosterTitle = document.getElementById('rosterTitle');
-  els.searchInput = document.getElementById('searchInput');
+  els.searchInput = document.getElementById('rosterSearchInput');
+  els.clearSearchBtn = document.getElementById('clearSearchBtn');
   els.activeFilterBadge = document.getElementById('activeFilterBadge');
-  els.filterBadgeText = document.getElementById('filterBadgeText');
   els.clearFilterBtn = document.getElementById('clearFilterBtn');
 
   // Summary counts
@@ -1723,17 +1726,23 @@ function initDomReferences() {
   els.viewPanels = document.querySelectorAll('.view-panel');
 
   // Detail Modal
-  els.casualtyDetailModal = document.getElementById('casualtyDetailModal');
-  els.detailTagBadge = document.getElementById('detailTagBadge');
+  els.detailSheetModal = document.getElementById('detailSheetModal');
+  els.casualtyDetailModal = els.detailSheetModal; // Backwards-compatible alias
   els.detailCategoryBadge = document.getElementById('detailCategoryBadge');
-  els.detailTimestamp = document.getElementById('detailTimestamp');
-  els.detailSyncStatus = document.getElementById('detailSyncStatus');
-  els.detailAgeGender = document.getElementById('detailAgeGender');
-  els.detailLocation = document.getElementById('detailLocation');
-  els.detailChiefComplaint = document.getElementById('detailChiefComplaint');
-  els.detailRespRate = document.getElementById('detailRespRate');
-  els.detailRadialPulse = document.getElementById('detailRadialPulse');
-  els.detailMentalStatus = document.getElementById('detailMentalStatus');
+  els.detailTagNumber = document.getElementById('detailTagNumber');
+  els.detailTagBadge = els.detailTagNumber; // Backwards-compatible alias
+  els.detailDemographics = document.getElementById('detailDemographics');
+  els.detailAgeGender = els.detailDemographics; // Backwards-compatible alias
+  els.detailFiledBy = document.getElementById('detailFiledBy');
+  els.detailComplaintText = document.getElementById('detailComplaintText');
+  els.detailChiefComplaint = els.detailComplaintText; // Backwards-compatible alias
+  els.vitalRrValue = document.getElementById('vitalRrValue');
+  els.detailRespRate = els.vitalRrValue; // Backwards-compatible alias
+  els.vitalPulseValue = document.getElementById('vitalPulseValue');
+  els.detailRadialPulse = els.vitalPulseValue; // Backwards-compatible alias
+  els.vitalMentalValue = document.getElementById('vitalMentalValue');
+  els.detailMentalStatus = els.vitalMentalValue; // Backwards-compatible alias
+  els.detailNanoTitle = document.getElementById('detailNanoTitle');
   els.detailNanoText = document.getElementById('detailNanoText');
   els.detailCloudText = document.getElementById('detailCloudText');
   els.detailCloudTitle = document.getElementById('detailCloudTitle');
@@ -1756,7 +1765,7 @@ function initDomReferences() {
 
   // START Protocol Modal
   els.startFormModal = document.getElementById('startFormModal');
-  els.openStartChecklistBtn = document.getElementById('openStartChecklistBtn');
+  els.openStartChecklistBtn = document.getElementById('openStartFormBtn');
   els.checkAmbulatory = document.getElementById('checkAmbulatory');
   els.checkBreathing = document.getElementById('checkBreathing');
   els.checkTachypnea = document.getElementById('checkTachypnea');
@@ -1981,7 +1990,7 @@ function renderRoster() {
 }
 
 function renderMapPins() {
-  const mapSvg = document.getElementById('mapPinsLayer');
+  const mapSvg = document.getElementById('svgPinsGroup');
   if (!mapSvg) return;
 
   let svgHtml = '';
@@ -2017,61 +2026,94 @@ function renderMapPins() {
 
 function openDetailSheet(c) {
   state.selectedCasualty = c;
-  if (!els.casualtyDetailModal) return;
+  const modal = els.detailSheetModal || document.getElementById('detailSheetModal') || els.casualtyDetailModal;
+  if (!modal) return;
 
-  if (els.detailTagBadge) els.detailTagBadge.textContent = c.tagNumber;
-  if (els.detailCategoryBadge) {
-    els.detailCategoryBadge.textContent = c.category;
-    els.detailCategoryBadge.className = `category-badge badge-${(c.category || 'delayed').toLowerCase()}`;
+  const tagEl = els.detailTagNumber || document.getElementById('detailTagNumber') || els.detailTagBadge;
+  if (tagEl) tagEl.textContent = c.tagNumber;
+
+  const catBadge = els.detailCategoryBadge || document.getElementById('detailCategoryBadge');
+  if (catBadge) {
+    catBadge.textContent = c.category;
+    catBadge.className = `detail-badge badge-${(c.category || 'delayed').toLowerCase()}`;
   }
-  if (els.detailTimestamp) els.detailTimestamp.textContent = `${c.timestamp || '12:00'} • Sector 04`;
-  if (els.detailSyncStatus) {
-    els.detailSyncStatus.textContent = c.syncState === 'SYNCED_TO_CLOUD' ? '☁️ Synced to Cloud' : '⚡ Queued (Offline)';
+
+  const demoEl = els.detailDemographics || document.getElementById('detailDemographics');
+  if (demoEl) {
+    demoEl.textContent = `${c.approximateAge || 'Adult'} • ${c.gender || 'Unknown'} • ${c.locationSector || 'Sector 04'}`;
   }
 
-  if (els.detailAgeGender) els.detailAgeGender.textContent = `${c.approximateAge} • ${c.gender || 'Unknown'}`;
-  if (els.detailLocation) els.detailLocation.textContent = c.locationSector;
-  if (els.detailChiefComplaint) els.detailChiefComplaint.textContent = c.chiefComplaint;
-
-  if (els.detailRespRate) els.detailRespRate.textContent = `${c.respiratoryRate}/min`;
-  if (els.detailRadialPulse) {
-    els.detailRadialPulse.textContent = c.pulsePresent ? 'Present' : 'ABSENT';
-    els.detailRadialPulse.className = `vp-value ${c.pulsePresent ? 'text-green' : 'text-red'}`;
+  const filedByEl = els.detailFiledBy || document.getElementById('detailFiledBy');
+  if (filedByEl) {
+    const syncLabel = c.syncState === 'SYNCED_TO_CLOUD' ? '☁️ Synced to Cloud' : '⚡ Queued (Offline)';
+    filedByEl.textContent = `Filed by: ${c.filedByName || 'Guest Responder'} • ${c.timestamp || '12:00'} • ${syncLabel}`;
   }
-  if (els.detailMentalStatus) els.detailMentalStatus.textContent = c.mentalStatus || 'Alert';
 
-  const detailNanoTitle = document.getElementById('detailNanoTitle');
-  if (detailNanoTitle) {
+  const complaintEl = els.detailComplaintText || document.getElementById('detailComplaintText') || els.detailChiefComplaint;
+  if (complaintEl) {
+    complaintEl.textContent = c.chiefComplaint || 'No symptoms recorded.';
+  }
+
+  const rrEl = els.vitalRrValue || document.getElementById('vitalRrValue') || els.detailRespRate;
+  if (rrEl) {
+    rrEl.textContent = c.respiratoryRate != null ? `${c.respiratoryRate} / min` : 'Unstated';
+  }
+
+  const pulseEl = els.vitalPulseValue || document.getElementById('vitalPulseValue') || els.detailRadialPulse;
+  if (pulseEl) {
+    pulseEl.textContent = c.pulsePresent ? 'Present' : (c.pulsePresent === false ? 'ABSENT' : 'Unstated');
+    pulseEl.className = `vp-value ${c.pulsePresent ? 'text-green' : (c.pulsePresent === false ? 'text-red' : '')}`;
+  }
+
+  const mentalEl = els.vitalMentalValue || document.getElementById('vitalMentalValue') || els.detailMentalStatus;
+  if (mentalEl) {
+    mentalEl.textContent = c.mentalStatus || 'Alert';
+  }
+
+  const nanoTitle = els.detailNanoTitle || document.getElementById('detailNanoTitle');
+  if (nanoTitle) {
     const engineStr = c.intakeEngine === 'ON_DEVICE_NANO'
       ? 'ON-DEVICE GEMINI NANO DIRECTIVE'
       : (c.intakeEngine === 'CLOUD_GEMINI' ? 'CLOUD GEMINI DIRECTIVE' : 'START TRIAGE PROTOCOL DIRECTIVE');
     const msStr = c.intakeLatencyMs ? ` (${c.intakeLatencyMs}ms)` : '';
-    detailNanoTitle.textContent = `${engineStr}${msStr}`;
+    nanoTitle.textContent = `${engineStr}${msStr}`;
   }
 
-  if (els.detailNanoText) els.detailNanoText.textContent = c.nanoDirective || 'Standard trauma evaluation.';
+  const nanoText = els.detailNanoText || document.getElementById('detailNanoText');
+  if (nanoText) {
+    nanoText.textContent = c.nanoDirective || 'Standard trauma evaluation.';
+  }
 
   // Cloud Gemini Synthesis
-  if (els.detailCloudText) {
+  const cloudText = els.detailCloudText || document.getElementById('detailCloudText');
+  if (cloudText) {
     if (c.cloudSynthesis) {
-      els.detailCloudText.textContent = c.cloudSynthesis;
+      cloudText.textContent = c.cloudSynthesis;
     } else {
-      els.detailCloudText.textContent = `Live Cloud Gemini analysis has not been requested yet. Escalate to ${cloudModelSynthesis} for deep surgical threat analysis and TXA resuscitation guidance.`;
+      cloudText.textContent = `Live Cloud Gemini analysis has not been requested yet. Escalate to ${cloudModelSynthesis} for deep surgical threat analysis and TXA resuscitation guidance.`;
     }
   }
 
-  if (els.detailCloudTitle && els.detailCloudBadge) {
+  const cloudTitle = els.detailCloudTitle || document.getElementById('detailCloudTitle');
+  const cloudBadge = els.detailCloudBadge || document.getElementById('detailCloudBadge');
+  if (cloudTitle && cloudBadge) {
     if (c.cloudSynthesis && c.synthesisEngine) {
-      els.detailCloudTitle.textContent = `${c.synthesisEngine} (${c.synthesisLatencyMs || 0}ms)`;
-      els.detailCloudBadge.textContent = 'SYNTHESIS ACTIVE';
+      const engineName = c.synthesisEngine === 'CLOUD_GEMINI'
+        ? `CLOUD GEMINI (${cloudModelSynthesis.toUpperCase()})`
+        : (c.synthesisEngine === 'ON_DEVICE_NANO' ? 'GEMINI NANO (ON-DEVICE)' : c.synthesisEngine);
+      cloudTitle.textContent = `${engineName} • ${c.synthesisLatencyMs || 0}ms`;
+      cloudBadge.textContent = 'CLOUD GEMINI';
+      cloudBadge.className = 'cloud-badge green';
     } else {
-      els.detailCloudTitle.textContent = `CLOUD GEMINI (${cloudModelSynthesis.toUpperCase()})`;
-      els.detailCloudBadge.textContent = 'FIREBASE AI LOGIC';
+      cloudTitle.textContent = `CLOUD GEMINI (${cloudModelSynthesis.toUpperCase()})`;
+      cloudBadge.textContent = 'FIREBASE AI LOGIC';
+      cloudBadge.className = 'cloud-badge';
     }
   }
 
   // Interventions Checklist
-  if (els.interventionsChecklist) {
+  const checklist = els.interventionsChecklist || document.getElementById('interventionsChecklist');
+  if (checklist) {
     let checkHtml = '';
     const appliedSet = new Set(c.actionsApplied || []);
     QUICK_INTERVENTIONS.forEach(act => {
@@ -2083,9 +2125,9 @@ function openDetailSheet(c) {
         </div>
       `;
     });
-    els.interventionsChecklist.innerHTML = checkHtml;
+    checklist.innerHTML = checkHtml;
 
-    els.interventionsChecklist.querySelectorAll('.intervention-row').forEach(row => {
+    checklist.querySelectorAll('.intervention-row').forEach(row => {
       row.addEventListener('click', async () => {
         const actName = row.getAttribute('data-act');
         const currentActions = new Set(c.actionsApplied || []);
@@ -2101,7 +2143,7 @@ function openDetailSheet(c) {
     });
   }
 
-  els.casualtyDetailModal.style.display = 'flex';
+  modal.style.display = 'flex';
 }
 
 function renderResponderProfile() {
@@ -2172,10 +2214,20 @@ function setupEventListeners() {
       document.querySelectorAll('.summary-card').forEach(c => {
         c.classList.toggle('selected', c.getAttribute('data-filter') === state.activeFilter);
       });
-      if (els.activeFilterBadge && els.filterBadgeText) {
+      if (els.activeFilterBadge) {
         if (state.activeFilter) {
-          els.filterBadgeText.textContent = `Showing: ${state.activeFilter}`;
           els.activeFilterBadge.style.display = 'inline-flex';
+          els.activeFilterBadge.innerHTML = `Showing: ${escapeHtml(state.activeFilter)} <button class="filter-clear-btn" id="clearFilterBtn">✕</button>`;
+          const cBtn = document.getElementById('clearFilterBtn');
+          if (cBtn) {
+            cBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              state.activeFilter = null;
+              document.querySelectorAll('.summary-card').forEach(sc => sc.classList.remove('selected'));
+              els.activeFilterBadge.style.display = 'none';
+              renderRoster();
+            });
+          }
         } else {
           els.activeFilterBadge.style.display = 'none';
         }
@@ -2198,6 +2250,17 @@ function setupEventListeners() {
   if (els.searchInput) {
     els.searchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
+      if (els.clearSearchBtn) {
+        els.clearSearchBtn.style.display = state.searchQuery ? 'block' : 'none';
+      }
+      renderRoster();
+    });
+  }
+  if (els.clearSearchBtn && els.searchInput) {
+    els.clearSearchBtn.addEventListener('click', () => {
+      els.searchInput.value = '';
+      state.searchQuery = '';
+      els.clearSearchBtn.style.display = 'none';
       renderRoster();
     });
   }
