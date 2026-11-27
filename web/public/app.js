@@ -220,11 +220,11 @@ const ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
 
 // Firebase Remote Config constants & in-app defaults
 const REMOTE_CONFIG_DEFAULTS = {
-  cloud_model_synthesis: 'gemini-3.8-flash',
+  cloud_model_synthesis: 'gemini-3.5-flash',
   cloud_model_intake: 'gemini-3.5-flash-lite'
 };
 
-let cloudModelSynthesis = 'gemini-3.8-flash';
+let cloudModelSynthesis = 'gemini-3.5-flash';
 let cloudModelIntake = 'gemini-3.5-flash-lite';
 let remoteConfig = null;
 let isRemoteConfigActivated = false;
