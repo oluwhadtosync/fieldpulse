@@ -13,6 +13,8 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.text.SimpleDateFormat
@@ -81,7 +83,7 @@ class HybridTriageAI {
 
     companion object {
         private const val TAG = "HybridTriageAI"
-        const val CLOUD_MODEL_NAME = "gemini-3.8-flash"
+        const val CLOUD_MODEL_NAME = "gemini-3.5-flash"
 
         val shared: HybridTriageAI by lazy { HybridTriageAI() }
     }
@@ -133,8 +135,10 @@ class HybridTriageAI {
                 temperatureValue = 0.0f,
                 maxTokens = 5
             )
-            val response = model.generateContent("ping")
-            !response.text.isNullOrBlank()
+            val response = withTimeoutOrNull(3000L) {
+                model.generateContent("ping")
+            }
+            !response?.text.isNullOrBlank()
         } catch (e: Exception) {
             Log.d(TAG, "On-device ping check failed: ${e.message}")
             false
@@ -212,7 +216,9 @@ class HybridTriageAI {
         var aiResult: Pair<ExtractedTriageFields, InferenceEngineType>? = null
         try {
             val model = buildHybridModel(modelName = cloudModelIntake, inferenceMode = mode, temperatureValue = 0.1f, maxTokens = 512)
-            val response = model.generateContent(extractionPrompt)
+            val response = withTimeout(if (isOffline) 8_000L else 20_000L) {
+                model.generateContent(extractionPrompt)
+            }
             val rawText = response.text?.trim().orEmpty()
             val jsonPayload = extractJsonObject(rawText)
             if (jsonPayload != null) {
@@ -359,7 +365,9 @@ class HybridTriageAI {
 
         try {
             val model = buildHybridModel(modelName = cloudModelSynthesis, inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
-            val response = model.generateContent(prompt)
+            val response = withTimeout(if (isOffline) 10_000L else 25_000L) {
+                model.generateContent(prompt)
+            }
             val text = response.text?.trim()
             if (!text.isNullOrBlank()) {
                 val engine = response.inferenceSource.toEngineType()
@@ -374,7 +382,30 @@ class HybridTriageAI {
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Deep synthesis fallback triggered (mode=$mode): ${e.message}")
+            Log.w(TAG, "Deep synthesis primary model ($cloudModelSynthesis) failed (mode=$mode): ${e.message}")
+            if (!isOffline && cloudModelSynthesis != "gemini-3.5-flash") {
+                try {
+                    val fallbackModel = buildHybridModel(modelName = "gemini-3.5-flash", inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
+                    val response = withTimeout(15_000L) {
+                        fallbackModel.generateContent(prompt)
+                    }
+                    val text = response.text?.trim()
+                    if (!text.isNullOrBlank()) {
+                        val engine = response.inferenceSource.toEngineType()
+                        val latency = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
+                        recordLatency(engine, latency)
+                        return DeepSynthesisResult(
+                            text = text,
+                            engine = engine,
+                            latencyMs = latency,
+                            sanitizedComplaint = sanitizedComplaint,
+                            piiRedactionEngine = piiEngine
+                        )
+                    }
+                } catch (fallbackEx: Exception) {
+                    Log.w(TAG, "Deep synthesis fallback model (gemini-3.5-flash) failed: ${fallbackEx.message}")
+                }
+            }
         }
 
         val latency = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
@@ -433,8 +464,10 @@ class HybridTriageAI {
                 temperatureValue = 0.0f,
                 maxTokens = 256
             )
-            val response = model.generateContent(redactionPrompt)
-            val nanoOutput = response.text?.trim()
+            val response = withTimeoutOrNull(3000L) {
+                model.generateContent(redactionPrompt)
+            }
+            val nanoOutput = response?.text?.trim()
             if (isValidNanoRedaction(rawText, nanoOutput)) {
                 val defenseInDepth = TriageEngine.redactPiiRegex(nanoOutput!!)
                 return PiiRedactionResult(

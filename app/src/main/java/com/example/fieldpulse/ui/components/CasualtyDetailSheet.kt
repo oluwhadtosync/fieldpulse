@@ -341,12 +341,15 @@ fun CasualtyDetailSheet(
                                         onClick = {
                                             isGeneratingCloud = true
                                             scope.launch {
-                                                val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
-                                                currentCloudSynthesis = result.text
-                                                currentSynthesisEngine = result.engine
-                                                currentSynthesisLatencyMs = result.latencyMs
-                                                onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
-                                                isGeneratingCloud = false
+                                                try {
+                                                    val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
+                                                    currentCloudSynthesis = result.text
+                                                    currentSynthesisEngine = result.engine
+                                                    currentSynthesisLatencyMs = result.latencyMs
+                                                    onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
+                                                } finally {
+                                                    isGeneratingCloud = false
+                                                }
                                             }
                                         },
                                         enabled = !isGeneratingCloud,
@@ -395,12 +398,15 @@ fun CasualtyDetailSheet(
                                     onClick = {
                                         isGeneratingCloud = true
                                         scope.launch {
-                                            val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
-                                            currentCloudSynthesis = result.text
-                                            currentSynthesisEngine = result.engine
-                                            currentSynthesisLatencyMs = result.latencyMs
-                                            onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
-                                            isGeneratingCloud = false
+                                            try {
+                                                val result = hybridTriageAI.generateDeepClinicalSynthesis(casualty, isOffline = isOffline)
+                                                currentCloudSynthesis = result.text
+                                                currentSynthesisEngine = result.engine
+                                                currentSynthesisLatencyMs = result.latencyMs
+                                                onUpdateCloudSynthesis(result.text, result.engine, result.latencyMs)
+                                            } finally {
+                                                isGeneratingCloud = false
+                                            }
                                         }
                                     },
                                     enabled = !isGeneratingCloud,

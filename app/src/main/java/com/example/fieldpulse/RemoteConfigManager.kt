@@ -19,7 +19,7 @@ object RemoteConfigManager {
     const val KEY_CLOUD_MODEL_SYNTHESIS = "cloud_model_synthesis"
     const val KEY_CLOUD_MODEL_INTAKE = "cloud_model_intake"
 
-    const val DEFAULT_MODEL_SYNTHESIS = "gemini-3.8-flash"
+    const val DEFAULT_MODEL_SYNTHESIS = "gemini-3.5-flash"
     const val DEFAULT_MODEL_INTAKE = "gemini-3.5-flash-lite"
 
     var cloudModelSynthesis by mutableStateOf(DEFAULT_MODEL_SYNTHESIS)

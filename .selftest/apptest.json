@@ -1,0 +1,418 @@
+{
+ "v": 1,
+ "state": "done",
+ "kind": "android",
+ "quick": true,
+ "app": "FieldPulse AI",
+ "startedAt": 1795799464594,
+ "finishedAt": 1795800504518,
+ "limitMin": 30,
+ "data": "emulator",
+ "size": "phone",
+ "screen": "your phone (a hidden screen of its size)",
+ "step": 16,
+ "now": "Done",
+ "current": null,
+ "checks": [
+  {
+   "n": 1,
+   "title": "Hybrid AI Clinical Synthesis & Interventions",
+   "status": "fail",
+   "note": "The Generate Hybrid AI Synthesis button is clipped beneath the fixed bottom bar at scroll zero and scrolled past the fixed top header when scrolled down, preventing button invocation on this phone layout.",
+   "proof": [
+    ".selftest/apptest/s0.png",
+    ".selftest/apptest/s4.png"
+   ],
+   "from": 0,
+   "to": 4,
+   "changed": true,
+   "parts": [
+    "Open casualty detail sheet",
+    "Request Hybrid AI Synthesis",
+    "Verify clinical directive and latency badge",
+    "Toggle trauma interventions",
+    "Close detail sheet"
+   ],
+   "startShot": ".selftest/apptest/s0.png",
+   "tries": 3
+  },
+  {
+   "n": 2,
+   "title": "AI Engine Screen & On-Device Status",
+   "status": "pass",
+   "note": "AI engine status verified, on-device model re-checked, Remote Config models synchronized, and Severed Grid simulation toggled.",
+   "proof": [
+    ".selftest/apptest/s4.png",
+    ".selftest/apptest/s16.png"
+   ],
+   "from": 4,
+   "to": 16,
+   "changed": true,
+   "parts": [
+    "Navigate to AI Engine tab",
+    "Inspect on-device model status",
+    "Re-check on-device model",
+    "Verify Remote Config active models",
+    "Test Severed Grid simulation toggle"
+   ],
+   "startShot": ".selftest/apptest/s4.png",
+   "partSteps": [
+    {
+     "part": "Navigate to AI Engine tab",
+     "steps": [
+      5
+     ]
+    },
+    {
+     "part": "Inspect on-device model status",
+     "steps": [
+      6
+     ]
+    },
+    {
+     "part": "Re-check on-device model",
+     "steps": [
+      7
+     ]
+    },
+    {
+     "part": "Verify Remote Config active models",
+     "steps": [
+      8
+     ]
+    },
+    {
+     "part": "Test Severed Grid simulation toggle",
+     "steps": [
+      11,
+      12,
+      13
+     ]
+    }
+   ],
+   "tries": 6,
+   "recorded": true
+  },
+  {
+   "n": 3,
+   "title": "Voice & Note Intake Form Validation",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Open Voice Intake dialog",
+    "Submit empty note",
+    "Enter invalid or very short text",
+    "Enter realistic triage note with PII",
+    "Process intake and verify redaction"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "START Protocol Wizard Intake",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Open START Wizard tab",
+    "Calculate Immediate category",
+    "Calculate Delayed category",
+    "Calculate Minimal category",
+    "Calculate Expectant category",
+    "Save casualty record to roster"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Roster Search & Category Filters",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Filter by Immediate category",
+    "Filter by Delayed category",
+    "Search by tag number",
+    "Search with no matching results",
+    "Clear search and restore feed"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Tactical Field Map Navigation",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Navigate to Field Map tab",
+    "Inspect casualty pins by category",
+    "Tap casualty pin to open details",
+    "Verify sector and tag consistency",
+    "Return to Triage roster"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Authentication & Account Data Isolation",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Open Auth dialog in Guest mode",
+    "Sign up new pretend responder account",
+    "Verify personal filed records list",
+    "Log out back to Guest session",
+    "Log in with second account and verify data isolation"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "How it looks on your phone",
+   "status": "untested",
+   "note": "Not tried in this run",
+   "proof": [],
+   "from": null,
+   "to": null,
+   "changed": false,
+   "parts": [
+    "Triage Roster Screen",
+    "Casualty Detail Sheet",
+    "Rapid Intake Dialog",
+    "Tactical Field Map",
+    "AI Engine Screen",
+    "Responder Auth Dialog"
+   ],
+   "looks": true
+  }
+ ],
+ "steps": [
+  {
+   "n": 1,
+   "at": 1795799685998,
+   "text": "Tapped 360,850",
+   "shot": ".selftest/apptest/s1.png",
+   "check": 1,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 360,
+    "y": 850
+   }
+  },
+  {
+   "n": 2,
+   "at": 1795799690566,
+   "text": "Waited 1 s",
+   "shot": ".selftest/apptest/s2.png",
+   "check": 1,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 1000
+   }
+  },
+  {
+   "n": 3,
+   "at": 1795799793794,
+   "text": "Scrolled down",
+   "shot": ".selftest/apptest/s3.png",
+   "check": 1,
+   "ok": true,
+   "act": {
+    "action": "scroll",
+    "dir": "down"
+   }
+  },
+  {
+   "n": 4,
+   "at": 1795800071987,
+   "text": "Tapped 360,300",
+   "shot": ".selftest/apptest/s4.png",
+   "check": 1,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 360,
+    "y": 300
+   }
+  },
+  {
+   "n": 5,
+   "at": 1795800349099,
+   "text": "Tapped 600,1370",
+   "shot": ".selftest/apptest/s5.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 600,
+    "y": 1370
+   }
+  },
+  {
+   "n": 6,
+   "at": 1795800351017,
+   "text": "Waited 1 s",
+   "shot": ".selftest/apptest/s6.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 1000
+   }
+  },
+  {
+   "n": 7,
+   "at": 1795800352895,
+   "text": "Tapped 360,920",
+   "shot": ".selftest/apptest/s7.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 360,
+    "y": 920
+   }
+  },
+  {
+   "n": 8,
+   "at": 1795800354742,
+   "text": "Waited 1 s",
+   "shot": ".selftest/apptest/s8.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 1000
+   }
+  },
+  {
+   "n": 9,
+   "at": 1795800376583,
+   "text": "Scrolled down",
+   "shot": ".selftest/apptest/s9.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "scroll",
+    "dir": "down"
+   }
+  },
+  {
+   "n": 10,
+   "at": 1795800397731,
+   "text": "Waited 0.5 s",
+   "shot": ".selftest/apptest/s10.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 500
+   }
+  },
+  {
+   "n": 11,
+   "at": 1795800418626,
+   "text": "Tapped 640,970",
+   "shot": ".selftest/apptest/s11.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 640,
+    "y": 970
+   }
+  },
+  {
+   "n": 12,
+   "at": 1795800419965,
+   "text": "Waited 0.5 s",
+   "shot": ".selftest/apptest/s12.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 500
+   }
+  },
+  {
+   "n": 13,
+   "at": 1795800440801,
+   "text": "Tapped 640,970",
+   "shot": ".selftest/apptest/s13.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 640,
+    "y": 970
+   }
+  },
+  {
+   "n": 14,
+   "at": 1795800442145,
+   "text": "Waited 0.5 s",
+   "shot": ".selftest/apptest/s14.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 500
+   }
+  },
+  {
+   "n": 15,
+   "at": 1795800443574,
+   "text": "Tapped 150,1370",
+   "shot": ".selftest/apptest/s15.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "tap",
+    "x": 150,
+    "y": 1370
+   }
+  },
+  {
+   "n": 16,
+   "at": 1795800444932,
+   "text": "Waited 0.5 s",
+   "shot": ".selftest/apptest/s16.png",
+   "check": 2,
+   "ok": true,
+   "act": {
+    "action": "wait",
+    "ms": 500
+   }
+  }
+ ],
+ "notes": [
+  "Tested the latest preview build (built 27 Nov 12:21), already on the phone."
+ ],
+ "blocked": [],
+ "looks": [],
+ "summary": "Quick test of changed components: AI Engine verified; synthesis button layout issue persists.",
+ "score": 50,
+ "updatedAt": 1795800504518,
+ "backend": "Firebase emulators (project fieldpulse-093d, rules firestore.rules)",
+ "package": "com.example.fieldpulse.preview",
+ "lastShot": ".selftest/apptest/s16.png",
+ "stillFor": 1,
+ "hinted": [
+  1
+ ]
+}

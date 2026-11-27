@@ -1,0 +1,111 @@
+{
+  "app": "FieldPulse AI",
+  "kind": "android",
+  "found": [
+    "Triage roster with START priority tags (Immediate, Delayed, Minimal, Expectant)",
+    "Casualty detail sheet with clinical vitals and frontline intervention toggles",
+    "Hybrid AI clinical trauma synthesis (Cloud gemini-3.5-flash with on-device fallback)",
+    "Voice dictation and free-text intake with on-device PII redaction",
+    "START protocol wizard with real-time triage category calculation",
+    "Tactical disaster field map with interactive sector casualty pins",
+    "AI Engine screen with on-device model status and Remote Config models",
+    "Authentication (Guest mode, Email/Password sign-up/in, Google Sign-In)",
+    "Multi-account data isolation and offline-first Firestore synchronization"
+  ],
+  "database": "Firebase \u2192 the emulator on this phone, pretend data",
+  "checks": [
+    {
+      "title": "Hybrid AI Clinical Synthesis & Interventions",
+      "note": "Updated to gemini-3.5-flash with timeout and safe state recovery",
+      "changed": true,
+      "parts": [
+        "Open casualty detail sheet",
+        "Request Hybrid AI Synthesis",
+        "Verify clinical directive and latency badge",
+        "Toggle trauma interventions",
+        "Close detail sheet"
+      ]
+    },
+    {
+      "title": "AI Engine Screen & On-Device Status",
+      "note": "Updated with OnDeviceStatusTracker, Remote Config models, and App Check monitoring",
+      "changed": true,
+      "parts": [
+        "Navigate to AI Engine tab",
+        "Inspect on-device model status",
+        "Re-check on-device model",
+        "Verify Remote Config active models",
+        "Test Severed Grid simulation toggle"
+      ]
+    },
+    {
+      "title": "Voice & Note Intake Form Validation",
+      "note": "Tests form validation with empty, wrong, and valid free-text dictations",
+      "parts": [
+        "Open Voice Intake dialog",
+        "Submit empty note",
+        "Enter invalid or very short text",
+        "Enter realistic triage note with PII",
+        "Process intake and verify redaction"
+      ]
+    },
+    {
+      "title": "START Protocol Wizard Intake",
+      "note": "Tests deterministic clinical rules and triage algorithm calculation",
+      "parts": [
+        "Open START Wizard tab",
+        "Calculate Immediate category",
+        "Calculate Delayed category",
+        "Calculate Minimal category",
+        "Calculate Expectant category",
+        "Save casualty record to roster"
+      ]
+    },
+    {
+      "title": "Roster Search & Category Filters",
+      "note": "Verifies roster filtering, search inputs, and feed resets",
+      "parts": [
+        "Filter by Immediate category",
+        "Filter by Delayed category",
+        "Search by tag number",
+        "Search with no matching results",
+        "Clear search and restore feed"
+      ]
+    },
+    {
+      "title": "Tactical Field Map Navigation",
+      "note": "Checks disaster map casualty markers and pin navigation",
+      "parts": [
+        "Navigate to Field Map tab",
+        "Inspect casualty pins by category",
+        "Tap casualty pin to open details",
+        "Verify sector and tag consistency",
+        "Return to Triage roster"
+      ]
+    },
+    {
+      "title": "Authentication & Account Data Isolation",
+      "note": "Covers email sign-up, logout, re-login, and cross-account data isolation",
+      "parts": [
+        "Open Auth dialog in Guest mode",
+        "Sign up new pretend responder account",
+        "Verify personal filed records list",
+        "Log out back to Guest session",
+        "Log in with second account and verify data isolation"
+      ]
+    },
+    {
+      "title": "How it looks on your phone",
+      "note": "Layout, typography, and edge spacing at device dimensions",
+      "looks": true,
+      "parts": [
+        "Triage Roster Screen",
+        "Casualty Detail Sheet",
+        "Rapid Intake Dialog",
+        "Tactical Field Map",
+        "AI Engine Screen",
+        "Responder Auth Dialog"
+      ]
+    }
+  ]
+}
