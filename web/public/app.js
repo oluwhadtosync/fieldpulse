@@ -1,5 +1,5 @@
 // FieldPulse AI - Multi-Platform Tactical Triage Web Client
-// #BuildHybridAI Architecture: Firebase AI Logic Hybrid On-Device (Chrome Gemini Nano) + Cloud (Gemini 2.5 Flash)
+// #BuildHybridAI Architecture: Firebase AI Logic Hybrid On-Device (Chrome Gemini Nano) + Cloud (Gemini 3.8 Flash / 3.5 Flash Lite)
 // Direct client-side Firebase Auth & Cloud Firestore with offline persistentLocalCache
 // Zero secrets, zero server-side AI proxies, zero unredacted PII
 
@@ -9,6 +9,12 @@ import {
   ReCaptchaEnterpriseProvider,
   getToken
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
+import {
+  getRemoteConfig,
+  fetchAndActivate,
+  getString,
+  isSupported
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-remote-config.js';
 import {
   getAuth,
   signInAnonymously,
@@ -212,24 +218,22 @@ const db = initializeFirestore(firebaseApp, {
 // Firebase AI Logic
 const ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
 
-// Three Firebase AI Logic models:
-// 1. Hybrid Intake (PREFER_ON_DEVICE)
-const intakeHybridModel = getGenerativeModel(ai, {
-  mode: InferenceMode.PREFER_ON_DEVICE,
-  inCloudParams: {
-    model: "gemini-2.5-flash"
-  },
-  onDeviceParams: {}
-});
+// Firebase Remote Config constants & in-app defaults
+const REMOTE_CONFIG_DEFAULTS = {
+  cloud_model_synthesis: 'gemini-3.8-flash',
+  cloud_model_intake: 'gemini-3.5-flash-lite'
+};
 
-// 2. Hybrid Deep Synthesis (PREFER_IN_CLOUD)
-const synthesisHybridModel = getGenerativeModel(ai, {
-  mode: InferenceMode.PREFER_IN_CLOUD,
-  inCloudParams: {
-    model: "gemini-2.5-flash"
-  },
-  onDeviceParams: {}
-});
+let cloudModelSynthesis = 'gemini-3.8-flash';
+let cloudModelIntake = 'gemini-3.5-flash-lite';
+let remoteConfig = null;
+let isRemoteConfigActivated = false;
+
+// Dynamic model handles
+let intakeHybridModel = null;
+let synthesisHybridModel = null;
+let onDeviceOnlyModel = null;
+let onDeviceWarmUpModel = null;
 
 let realDownloadPercent = null;
 
@@ -244,40 +248,116 @@ function updateDownloadProgress(pct) {
   }
 }
 
-// 3. Dedicated On-Device Model (ONLY_ON_DEVICE) for zero-knowledge PII redaction and offline intake
-const onDeviceOnlyModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_ON_DEVICE,
-  inCloudParams: {
-    model: "gemini-2.5-flash"
-  },
-  onDeviceParams: {
-    createOptions: {
-      monitor(m) {
-        if (m && typeof m.addEventListener === 'function') {
-          m.addEventListener('downloadprogress', (e) => {
-            if (e.total && e.total > 0 && typeof e.loaded === 'number') {
-              updateDownloadProgress((e.loaded / e.total) * 100);
-            } else if (typeof e.loaded === 'number' && e.loaded >= 0 && e.loaded <= 1) {
-              updateDownloadProgress(e.loaded * 100);
-            } else if (typeof e.loaded === 'number' && e.loaded > 1) {
-              updateDownloadProgress(e.loaded);
-            }
-          });
+function buildFirebaseAiModels() {
+  intakeHybridModel = getGenerativeModel(ai, {
+    mode: InferenceMode.PREFER_ON_DEVICE,
+    inCloudParams: {
+      model: cloudModelIntake
+    },
+    onDeviceParams: {}
+  });
+
+  synthesisHybridModel = getGenerativeModel(ai, {
+    mode: InferenceMode.PREFER_IN_CLOUD,
+    inCloudParams: {
+      model: cloudModelSynthesis
+    },
+    onDeviceParams: {}
+  });
+
+  onDeviceOnlyModel = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    inCloudParams: {
+      model: cloudModelIntake
+    },
+    onDeviceParams: {
+      createOptions: {
+        monitor(m) {
+          if (m && typeof m.addEventListener === 'function') {
+            m.addEventListener('downloadprogress', (e) => {
+              if (e.total && e.total > 0 && typeof e.loaded === 'number') {
+                updateDownloadProgress((e.loaded / e.total) * 100);
+              } else if (typeof e.loaded === 'number' && e.loaded >= 0 && e.loaded <= 1) {
+                updateDownloadProgress(e.loaded * 100);
+              } else if (typeof e.loaded === 'number' && e.loaded > 1) {
+                updateDownloadProgress(e.loaded);
+              }
+            });
+          }
         }
       }
     }
-  }
-});
+  });
 
-// Dedicated warm-up model for pre-warming Gemini Nano on page load / post-download
-const onDeviceWarmUpModel = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_ON_DEVICE,
-  inCloudParams: {
-    model: "gemini-2.5-flash",
-    generationConfig: { maxOutputTokens: 5 }
-  },
-  onDeviceParams: {}
-});
+  onDeviceWarmUpModel = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    inCloudParams: {
+      model: cloudModelIntake,
+      generationConfig: { maxOutputTokens: 5 }
+    },
+    onDeviceParams: {}
+  });
+}
+
+// Build initial models immediately with defaults for offline/first launch
+buildFirebaseAiModels();
+
+async function initRemoteConfig() {
+  try {
+    const supported = await isSupported().catch(() => false);
+    if (!supported) {
+      console.info('[Remote Config] Not supported in this environment, using in-app defaults.');
+      updateRemoteConfigUI();
+      return;
+    }
+    remoteConfig = getRemoteConfig(firebaseApp);
+    remoteConfig.defaultConfig = REMOTE_CONFIG_DEFAULTS;
+    remoteConfig.settings = {
+      minimumFetchIntervalMillis: 3600000 // 1 hour
+    };
+
+    const activated = await fetchAndActivate(remoteConfig);
+    isRemoteConfigActivated = true;
+    console.info('[Remote Config] fetchAndActivate finished (activated=' + activated + ')');
+    const synVal = getString(remoteConfig, 'cloud_model_synthesis');
+    const intVal = getString(remoteConfig, 'cloud_model_intake');
+    if (synVal && synVal.trim()) cloudModelSynthesis = synVal.trim();
+    if (intVal && intVal.trim()) cloudModelIntake = intVal.trim();
+
+    buildFirebaseAiModels();
+    console.info(`[Remote Config] Active models: synthesis=${cloudModelSynthesis}, intake=${cloudModelIntake}`);
+  } catch (err) {
+    console.warn('[Remote Config] fetchAndActivate failed, continuing with in-app defaults:', err.message);
+  } finally {
+    updateRemoteConfigUI();
+    updateEngineAuditUI();
+  }
+}
+
+function updateRemoteConfigUI() {
+  const specSyn = document.getElementById('specSynthesisModel');
+  const specInt = document.getElementById('specIntakeModel');
+  const specSync = document.getElementById('specConfigSync');
+  const rcChip = document.getElementById('remoteConfigStatusChip');
+  const benchCloudName = document.getElementById('benchCloudModelName');
+  const hybridDesc = document.querySelector('#hybridModeLabel + .toggle-desc');
+
+  if (specSyn) specSyn.textContent = cloudModelSynthesis;
+  if (specInt) specInt.textContent = cloudModelIntake;
+  if (specSync) {
+    specSync.textContent = isRemoteConfigActivated ? 'Synchronized (Remote Config)' : 'Active (In-App Defaults)';
+  }
+  if (rcChip) {
+    rcChip.textContent = isRemoteConfigActivated ? 'SYNCHRONIZED' : 'DEFAULT';
+    rcChip.className = isRemoteConfigActivated ? 'status-chip green' : 'status-chip blue';
+  }
+  if (benchCloudName) {
+    benchCloudName.textContent = `${cloudModelSynthesis} (Cloud)`;
+  }
+  if (hybridDesc) {
+    hybridDesc.textContent = `Primary triage classification executed on local client. Graceful escalation to Cloud ${cloudModelSynthesis} for surgical synthesis.`;
+  }
+}
 
 // --- 2. DATA MODELS & INITIAL SEED CASUALTIES ---
 // Local-only demonstration data; marked as DEMO DATA and never synced to Firestore
@@ -758,6 +838,8 @@ function updateEngineAuditUI() {
       benchCloudAvailability.className = 'text-green';
     }
   }
+
+  updateRemoteConfigUI();
 }
 
 // --- 5. EDGE PII REDACTION (FIREBASE AI ONLY_ON_DEVICE + REGEX FALLBACK) ---
@@ -1974,7 +2056,7 @@ function openDetailSheet(c) {
     if (c.cloudSynthesis) {
       els.detailCloudText.textContent = c.cloudSynthesis;
     } else {
-      els.detailCloudText.textContent = 'Live Cloud Gemini analysis has not been requested yet. Escalate to Gemini 2.5 Flash for deep surgical threat analysis and TXA resuscitation guidance.';
+      els.detailCloudText.textContent = `Live Cloud Gemini analysis has not been requested yet. Escalate to ${cloudModelSynthesis} for deep surgical threat analysis and TXA resuscitation guidance.`;
     }
   }
 
@@ -1983,7 +2065,7 @@ function openDetailSheet(c) {
       els.detailCloudTitle.textContent = `${c.synthesisEngine} (${c.synthesisLatencyMs || 0}ms)`;
       els.detailCloudBadge.textContent = 'SYNTHESIS ACTIVE';
     } else {
-      els.detailCloudTitle.textContent = 'CLOUD GEMINI 2.5 FLASH';
+      els.detailCloudTitle.textContent = `CLOUD GEMINI (${cloudModelSynthesis.toUpperCase()})`;
       els.detailCloudBadge.textContent = 'FIREBASE AI LOGIC';
     }
   }
@@ -2437,7 +2519,7 @@ function setupEventListeners() {
     });
   }
 
-  // Escalate to Cloud Gemini 2.5 Flash in Detail Sheet
+  // Escalate to Cloud Gemini in Detail Sheet
   if (els.escalateCloudBtn) {
     els.escalateCloudBtn.addEventListener('click', async () => {
       const c = state.selectedCasualty;
@@ -2458,7 +2540,7 @@ function setupEventListeners() {
         alert('Deep synthesis error: ' + err.message);
       } finally {
         els.escalateCloudBtn.disabled = false;
-        els.escalateCloudBtn.textContent = '✨ Consult Cloud Gemini 2.5 Flash';
+        els.escalateCloudBtn.textContent = `✨ Consult Cloud ${cloudModelSynthesis}`;
       }
     });
   }
@@ -2755,6 +2837,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Initialize App Check (reCAPTCHA Enterprise on cloud, debug token on localhost)
   initAppCheck();
+
+  // Initialize Firebase Remote Config (dynamic cloud model synchronization)
+  initRemoteConfig();
 
   // First-run medical disclaimer check
   const hasSeenDisclaimer = localStorage.getItem('fieldpulse_medical_disclaimer_dismissed');

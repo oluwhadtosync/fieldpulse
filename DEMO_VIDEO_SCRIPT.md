@@ -2,7 +2,7 @@
 
 **Target Duration**: 3 minutes (180 seconds)  
 **Presenter**: Solo presenter or split narration with screen capture of both the Android app and Web Dashboard.  
-**Theme**: Tactical Mass-Casualty Disaster Triage with Hybrid On-Device (Gemini Nano) + Cloud (Gemini 2.5 Flash).
+**Theme**: Tactical Mass-Casualty Disaster Triage with Hybrid On-Device (Gemini Nano) + Cloud (Gemini 3.8 Flash).
 
 ---
 
@@ -14,7 +14,7 @@
 | **0:30 – 1:15** | **Severed Grid: On-Device Nano** | Android phone in Airplane Mode; Voice Intake execution | On-device Gemini Nano voice intake; deterministic START protocol categorization. |
 | **1:15 – 1:45** | **PII Redaction & Safety Gates** | Zoom on PII shield badge and START confirmation modal | Zero-knowledge on-device redaction of names and phones; under-triage safety gate preventing missed vitals. |
 | **1:45 – 2:30** | **Reconnection & Live Mesh Sync** | Split-screen: Android phone + Desktop Web Command Center | Airplane mode off; satellite burst sync queues upload; web dashboard updates live with zero page reloads. |
-| **2:30 – 3:00** | **Cloud Gemini 2.5 Flash & Wrap** | Detail sheet: Purple Gemini Flash synthesis card | Deep surgical threat analysis, TXA pharmacotherapy dosing, and App Check security summary. |
+| **2:30 – 3:00** | **Cloud Gemini 3.8 Flash & Wrap** | Detail sheet: Purple Gemini Flash synthesis card | Deep surgical threat analysis, TXA pharmacotherapy dosing, and App Check security summary. |
 
 ---
 
@@ -82,10 +82,10 @@
 
 ---
 
-### Scene 5: Cloud Gemini 2.5 Flash Deep Synthesis & Conclusion (2:30 – 3:00)
+### Scene 5: Cloud Gemini 3.8 Flash Deep Synthesis & Conclusion (2:30 – 3:00)
 - **Visual**:
   - On the Web Dashboard or Android handset, tap on the **IMMEDIATE (Red)** casualty card.
-  - Tap **"✨ Consult Cloud Gemini 2.5 Flash"**.
+  - Tap **"✨ Consult Cloud Gemini 3.8 Flash"**.
   - Show the deep surgical synthesis appearing in the purple card:
     - Pathophysiology threat assessment
     - TXA (Tranexamic Acid) 1g IV resuscitation dosing
@@ -93,7 +93,7 @@
   - Zoom into the header showing the green **`PROTECTED`** Firebase App Check chip.
   - End on the summary slide with GitHub repository link.
 - **Narrator**:
-  > *"With connectivity active, base hospital doctors can escalate the patient to **Cloud Gemini 2.5 Flash** using `PREFER_IN_CLOUD`. 
+  > *"With connectivity active, base hospital doctors can escalate the patient to **Cloud Gemini 3.8 Flash** using `PREFER_IN_CLOUD`. 
   > Gemini Flash delivers advanced surgical intelligence: precise TXA dosing, fluid resuscitation strategies, and surgical receiving bay prep. 
   > If connection drops again? It seamlessly falls back to on-device guidelines. 
   > Everything is protected by Firebase App Check and zero hard-coded secrets. 

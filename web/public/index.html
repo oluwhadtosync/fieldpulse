@@ -334,6 +334,22 @@
             </div>
           </div>
 
+          <!-- Firebase Remote Config (Cloud Models) Card -->
+          <div class="engine-card">
+            <div class="card-header-row">
+              <span class="card-section-title">FIREBASE REMOTE CONFIG (CLOUD MODELS)</span>
+              <span class="status-chip green" id="remoteConfigStatusChip">ACTIVE</span>
+            </div>
+            <p class="engine-card-text">
+              Dynamically synchronizes foundation models for cloud hybrid inference via Firebase Remote Config:
+            </p>
+            <div class="hardware-spec-grid">
+              <div class="spec-pill"><span>Synthesis Model:</span> <strong id="specSynthesisModel">gemini-3.8-flash</strong></div>
+              <div class="spec-pill"><span>Intake/Fallback:</span> <strong id="specIntakeModel">gemini-3.5-flash-lite</strong></div>
+              <div class="spec-pill"><span>Sync Status:</span> <strong id="specConfigSync">Active</strong></div>
+            </div>
+          </div>
+
           <!-- Hybrid Inference Mode Card -->
           <div class="engine-card">
             <div class="card-header-row">
@@ -342,7 +358,7 @@
             <div class="toggle-row">
               <div class="toggle-info">
                 <div class="toggle-title" id="hybridModeLabel">PREFER_ON_DEVICE (Gemini Nano)</div>
-                <div class="toggle-desc">Primary triage classification executed on local client. Graceful escalation to Cloud Gemini 2.5 Flash for surgical synthesis.</div>
+                <div class="toggle-desc">Primary triage classification executed on local client. Graceful escalation to Cloud Gemini 3.8 Flash for surgical synthesis.</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="preferOnDeviceToggle" checked>
@@ -391,7 +407,7 @@
                     <td class="text-green">Offline Capable</td>
                   </tr>
                   <tr>
-                    <td><strong>Gemini 2.5 Flash (Cloud)</strong></td>
+                    <td><strong id="benchCloudModelName">Gemini 3.8 Flash (Cloud)</strong></td>
                     <td id="benchCloudLatency">Measured per call</td>
                     <td>App Check Bound</td>
                     <td id="benchCloudAvailability">Available</td>
@@ -655,17 +671,17 @@
             <div class="detail-box-text nano-text" id="detailNanoText">CAT Tourniquet applied 5cm proximal. Bilateral large bore IV access. Shock position.</div>
           </div>
 
-          <!-- Cloud Gemini 2.5 Flash Synthesis -->
+          <!-- Cloud Gemini 3.8 Flash Synthesis -->
           <div class="detail-box cloud-box mt-3">
             <div class="card-header-row">
-              <span class="cloud-box-title" id="detailCloudTitle">CLOUD GEMINI 2.5 FLASH</span>
+              <span class="cloud-box-title" id="detailCloudTitle">CLOUD GEMINI 3.8 FLASH</span>
               <span class="cloud-badge" id="detailCloudBadge">FIREBASE AI LOGIC</span>
             </div>
             <div class="cloud-synthesis-content" id="detailCloudText">
               Live Cloud Gemini analysis has not been requested yet. Escalate this critical casualty to Cloud Gemini for deep surgical threat analysis and fluid resuscitation (TXA).
             </div>
             <button class="btn btn-purple btn-block mt-3" id="escalateCloudBtn">
-              ✨ Consult Cloud Gemini 2.5 Flash
+              ✨ Consult Cloud Gemini 3.8 Flash
             </button>
           </div>
 
@@ -879,7 +895,7 @@
         <div class="modal-body">
           <div class="disclaimer-dialog-content">
             <p><strong>Decision-support demo, not a medical device.</strong></p>
-            <p class="mt-2 text-sub">FieldPulse AI is an emergency disaster triage demonstration running hybrid on-device Gemini Nano and cloud Gemini 2.5 Flash via Firebase AI Logic.</p>
+            <p class="mt-2 text-sub">FieldPulse AI is an emergency disaster triage demonstration running hybrid on-device Gemini Nano and cloud Gemini via Firebase AI Logic.</p>
             <p class="mt-2 text-sub">This system assists first responders with speech transcription and START triage protocol extraction. All protocol directives and patient classifications must be confirmed on scene by trained medical personnel.</p>
           </div>
           <button class="btn btn-primary btn-block mt-4" id="dismissDisclaimerBtn">

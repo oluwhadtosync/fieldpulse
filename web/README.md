@@ -1,6 +1,6 @@
 # FieldPulse Web Client (#BuildHybridAI)
 
-This directory contains the Progressive Web App (PWA) client for FieldPulse, built with Firebase AI Logic for hybrid on-device (Chrome built-in Gemini Nano) and cloud (Gemini 2.5 Flash) inference.
+This directory contains the Progressive Web App (PWA) client for FieldPulse, built with Firebase AI Logic for hybrid on-device (Chrome built-in Gemini Nano) and cloud (Gemini 3.8 Flash / 3.5 Flash Lite) inference.
 
 See the main repository [README.md](../README.md) for complete architecture diagrams, Firebase configuration instructions, and the Chrome Gemini Nano setup guide.
 

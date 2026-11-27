@@ -32,7 +32,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' https://www.gstatic.com https://accounts.google.com https://www.google.com https://www.google.com/recaptcha/ https://www.recaptcha.net",
-    "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://accounts.google.com/gsi/",
+    "connect-src 'self' https://*.googleapis.com https://firebaseremoteconfig.googleapis.com https://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://accounts.google.com/gsi/",
     "frame-src 'self' https://accounts.google.com https://www.google.com https://recaptcha.google.com https://www.recaptcha.net https://fieldpulse-093d.firebaseapp.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/",
     "font-src 'self' https://fonts.gstatic.com data:",
@@ -112,7 +112,7 @@ const server = http.createServer((req, res) => {
       status: 'ok',
       service: 'FieldPulse AI Multi-Platform Static Server',
       version: '3.1.0',
-      hybridEngine: 'Firebase AI Logic (Client-Side Gemini Nano + Cloud Gemini 2.5 Flash)',
+      hybridEngine: 'Firebase AI Logic (Client-Side Gemini Nano + Cloud Gemini 3.8 Flash / 3.5 Flash Lite)',
       architecture: '#BuildHybridAI Standards Compliant',
       timestamp: new Date().toISOString()
     });

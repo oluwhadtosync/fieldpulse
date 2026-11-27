@@ -3,10 +3,10 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Firebase AI Logic](https://img.shields.io/badge/Firebase-AI%20Logic-orange.svg)](https://firebase.google.com/docs/ai-logic)
 [![Gemini Nano](https://img.shields.io/badge/On--Device-Gemini%20Nano-4285F4.svg)](https://deepmind.google/technologies/gemini/nano/)
-[![Gemini 2.5 Flash](https://img.shields.io/badge/Cloud-Gemini%202.5%20Flash-34A853.svg)](https://deepmind.google/technologies/gemini/)
+[![Gemini 3.8 Flash](https://img.shields.io/badge/Cloud-Gemini%203.8%20Flash-34A853.svg)](https://deepmind.google/technologies/gemini/)
 [![Android 16 API 36](https://img.shields.io/badge/Android-API%2036-green.svg)](https://developer.android.com)
 
-FieldPulse is a multi-platform frontline disaster triage system built for tactical paramedics, emergency search-and-rescue teams, and trauma base hospitals. It combines **on-device Gemini Nano inference** (via Android AICore and Chrome Built-In AI) with **cloud Gemini 2.5 Flash** through the new unified **Firebase AI Logic** framework (`firebase-ai` on Android and `firebase/ai` on Web).
+FieldPulse is a multi-platform frontline disaster triage system built for tactical paramedics, emergency search-and-rescue teams, and trauma base hospitals. It combines **on-device Gemini Nano inference** (via Android AICore and Chrome Built-In AI) with **cloud Gemini models** (Gemini 3.8 Flash for deep synthesis, Gemini 3.5 Flash Lite for intake/fallback, dynamically synchronized via **Firebase Remote Config**) through the new unified **Firebase AI Logic** framework (`firebase-ai` on Android and `firebase/ai` on Web).
 
 ---
 
@@ -44,7 +44,7 @@ flowchart TD
     K -->|Online / Reconnected| M["Firebase App Check Attestation\n(Play Integrity / reCAPTCHA)"]
     
     M --> N["Cloud Firestore Shared Sync\n(Live 1:1 Shared Schema)"]
-    N --> O["Cloud Gemini 2.5 Flash\n(PREFER_IN_CLOUD)"]
+    N --> O["Cloud Gemini 3.8 Flash\n(PREFER_IN_CLOUD)"]
     O --> P["Deep Surgical Trauma Synthesis\n(TXA Dosage, Air Evac Priority)"]
     N --> Q["Base Hospital Command Center\n(Live Multi-Responder Web Dashboard)"]
 ```
@@ -58,7 +58,7 @@ flowchart TD
 | **START Protocol Decision** | **Deterministic Local** | Clinical Kotlin/JS Algorithm | **Safety & Determinism**: AI extracts observations, but clinical rules decide the triage color. No AI hallucinations on life-or-death classifications. |
 | **Under-Triage Verification** | **Bedside Human** | Responder Confirmation UI | **Patient Safety**: Missing vitals are never assumed normal; explicit human confirmation is mandated before tag generation. |
 | **Local Data Storage** | **On-Device** | Persistent Local Cache | **Zero Data Loss**: Casualties are immediately recorded in persistent disk cache, remaining queued until uplink returns. |
-| **Deep Trauma Synthesis** | **Cloud First** | Gemini 2.5 Flash (`PREFER_IN_CLOUD`) | **Surgical Reasoning**: Multi-variable trauma pathophysiology, TXA resuscitation protocols, and base hospital routing benefit from large-scale foundation model intelligence. |
+| **Deep Trauma Synthesis** | **Cloud First** | Gemini 3.8 Flash (`PREFER_IN_CLOUD`) | **Surgical Reasoning**: Multi-variable trauma pathophysiology, TXA resuscitation protocols, and base hospital routing benefit from large-scale foundation model intelligence. |
 | **Multi-Unit Live Mesh** | **Cloud Backend** | Google Cloud Firestore | **Real-Time Coordination**: Instant sync between field paramedics and hospital surgical teams with strict security rules. |
 
 ---
@@ -154,8 +154,8 @@ FieldPulse enforces strict Firebase App Check attestation across all operations:
 4. **Step 4: Reconnection & Deep Cloud Synthesis**
    - Toggle **"Simulate Severed Grid"** to **OFF**.
    - Tap **"Trigger Satellite Burst Synchronization"**: queued records immediately upload to Cloud Firestore.
-   - Click on any casualty card $\rightarrow$ Tap **"✨ Consult Cloud Gemini 2.5 Flash"**.
-   - **Observe**: Gemini 2.5 Flash generates a deep surgical trauma synthesis (TXA dosage, pathophysiology assessment, medevac air routing) displayed in purple with latency badges.
+   - Click on any casualty card $\rightarrow$ Tap **"✨ Consult Cloud Gemini 3.8 Flash"**.
+   - **Observe**: Gemini 3.8 Flash generates a deep surgical trauma synthesis (TXA dosage, pathophysiology assessment, medevac air routing) displayed in purple with latency badges.
 
 5. **Step 5: Live Multi-Device Sync**
    - Open the web client and the Android app simultaneously on the same Firebase project.
