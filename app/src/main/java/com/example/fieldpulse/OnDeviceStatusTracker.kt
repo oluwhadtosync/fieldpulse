@@ -65,7 +65,7 @@ object OnDeviceStatusTracker {
                     NanoStatus.DOWNLOADING ->
                         "Model weights are currently downloading."
                     NanoStatus.UNAVAILABLE ->
-                        "On-device Gemini Nano is not available on this hardware. Firebase AI Logic routes via Cloud Gemini 2.5 Flash when online, or deterministic rule fallback when offline."
+                        "On-device Gemini Nano is not available on this hardware. Firebase AI Logic routes via Cloud ${RemoteConfigManager.cloudModelIntake} when online, or deterministic rule fallback when offline."
                     NanoStatus.CHECKING ->
                         "Checking on-device model status..."
                 }
@@ -87,7 +87,7 @@ object OnDeviceStatusTracker {
                     statusDetails = "Gemini Nano is active and verified via on-device test ping."
                 } else {
                     status = NanoStatus.UNAVAILABLE
-                    statusDetails = "On-device Gemini Nano is not available on this hardware. Firebase AI Logic routes via Cloud Gemini 2.5 Flash when online, or deterministic rule fallback when offline."
+                    statusDetails = "On-device Gemini Nano is not available on this hardware. Firebase AI Logic routes via Cloud ${RemoteConfigManager.cloudModelIntake} when online, or deterministic rule fallback when offline."
                 }
                 Log.i(TAG, "Fallback ping on-device result: status=$status")
             }

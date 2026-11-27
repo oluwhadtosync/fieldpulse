@@ -76,10 +76,11 @@ dependencies {
     // Lets View show one screen on its own (debug builds only).
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // Firebase BoM, AI Logic (Hybrid On-Device + Cloud), App Check, Auth, Firestore
+    // Firebase BoM, AI Logic (Hybrid On-Device + Cloud), App Check, Auth, Firestore, Remote Config
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-config")
     implementation("com.google.firebase:firebase-ai")
     implementation("com.google.firebase:firebase-ai-ondevice:16.0.0-beta08")
     implementation("com.google.firebase:firebase-appcheck-playintegrity")

@@ -451,6 +451,90 @@ fun EngineConfigScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            // Firebase Remote Config Cloud Models Card
+            val activeSynthesisModel = com.example.fieldpulse.RemoteConfigManager.cloudModelSynthesis
+            val activeIntakeModel = com.example.fieldpulse.RemoteConfigManager.cloudModelIntake
+            val isRemoteConfigSynced = com.example.fieldpulse.RemoteConfigManager.isSynchronized
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = CardDefaults.outlinedCardBorder()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "FIREBASE REMOTE CONFIG (CLOUD MODELS)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            color = MedicalPrimaryDark,
+                            letterSpacing = 0.5.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (isRemoteConfigSynced) Color(0xFFDCFCE7) else Color(0xFFE0F2FE),
+                                    RoundedCornerShape(4.dp)
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isRemoteConfigSynced) "SYNCHRONIZED" else "IN-APP DEFAULTS",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (isRemoteConfigSynced) Color(0xFF166534) else Color(0xFF0369A1)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Dynamic foundation models synchronized via Firebase Remote Config (1h interval):",
+                        fontSize = 12.sp,
+                        color = MedicalTextPrimary,
+                        lineHeight = 16.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(text = "Deep Synthesis", fontSize = 10.sp, color = MedicalTextSecondary, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(text = activeSynthesisModel, fontSize = 12.sp, color = MedicalNavy, fontWeight = FontWeight.ExtraBold)
+                            Text(text = "PREFER_IN_CLOUD", fontSize = 9.sp, color = Color(0xFF7E22CE))
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                .border(1.dp, Color(0xFFE2E8F0), RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(text = "Intake & Fallback", fontSize = 10.sp, color = MedicalTextSecondary, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(text = activeIntakeModel, fontSize = 12.sp, color = MedicalNavy, fontWeight = FontWeight.ExtraBold)
+                            Text(text = "PREFER_ON_DEVICE", fontSize = 9.sp, color = MedicalPrimaryDark)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
             // Architecture Overview Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -475,7 +559,7 @@ fun EngineConfigScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (preferOnDevice) "PREFER_ON_DEVICE (Gemini Nano)" else "PREFER_IN_CLOUD (Gemini Flash)",
+                                text = if (preferOnDevice) "PREFER_ON_DEVICE (Gemini Nano)" else "PREFER_IN_CLOUD ($activeIntakeModel)",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MedicalNavy
@@ -571,7 +655,7 @@ fun EngineConfigScreen(
                 )
                 BenchmarkCard(
                     modifier = Modifier.weight(1f),
-                    title = "Gemini Flash (Cloud)",
+                    title = "Cloud ($activeSynthesisModel)",
                     latency = cloudLatencyText,
                     cost = "App Check Secured",
                     availability = cloudAvailability,

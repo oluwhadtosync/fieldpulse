@@ -262,7 +262,7 @@ fun CasualtyDetailSheet(
                     // Hybrid Clinical Synthesis Section (Cloud-first when online, On-device ONLY when offline/severed grid)
                     Spacer(modifier = Modifier.height(14.dp))
                     val synthEngineLabel = when (currentSynthesisEngine) {
-                        InferenceEngineType.CLOUD_GEMINI -> "CLOUD GEMINI 2.5 FLASH"
+                        InferenceEngineType.CLOUD_GEMINI -> "CLOUD GEMINI (${com.example.fieldpulse.RemoteConfigManager.cloudModelSynthesis.uppercase()})"
                         InferenceEngineType.ON_DEVICE_NANO -> "GEMINI NANO (ON-DEVICE)"
                         InferenceEngineType.RULE_FALLBACK -> "RULE-BASED FALLBACK (NO AI)"
                         InferenceEngineType.UNKNOWN -> "UNKNOWN INFERENCE ENGINE"

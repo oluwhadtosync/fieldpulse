@@ -23,3 +23,6 @@
 -keep class com.google.firebase.ai.** { *; }
 -keep class com.google.firebase.ai.ondevice.** { *; }
 -keep class com.google.mlkit.genai.** { *; }
+
+# Firebase Remote Config keep rules
+-keep class com.google.firebase.remoteconfig.** { *; }

@@ -73,7 +73,7 @@ fun TriageScreen(
         isNanoAvailable -> "Speech & wound assessment processed on-device via Gemini Nano"
         nanoStatus == NanoStatus.DOWNLOADING -> "On-device model weights are downloading in background"
         nanoStatus == NanoStatus.DOWNLOADABLE -> "On-device model downloadable in AI Engine settings"
-        isCloudOnline -> "Speech & wound assessment processed via Firebase AI Logic (Gemini 2.5 Flash)"
+        isCloudOnline -> "Speech & wound assessment processed via Firebase AI Logic (${com.example.fieldpulse.RemoteConfigManager.cloudModelIntake})"
         else -> "Speech & wound assessment processed via deterministic START protocol fallback"
     }
 

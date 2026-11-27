@@ -4,6 +4,7 @@ package com.example.fieldpulse.data
 
 import android.os.SystemClock
 import android.util.Log
+import com.example.fieldpulse.RemoteConfigManager
 import com.google.firebase.Firebase
 import com.google.firebase.ai.InferenceMode
 import com.google.firebase.ai.InferenceSource
@@ -80,10 +81,16 @@ class HybridTriageAI {
 
     companion object {
         private const val TAG = "HybridTriageAI"
-        const val CLOUD_MODEL_NAME = "gemini-2.5-flash"
+        const val CLOUD_MODEL_NAME = "gemini-3.8-flash"
 
         val shared: HybridTriageAI by lazy { HybridTriageAI() }
     }
+
+    val cloudModelSynthesis: String
+        get() = RemoteConfigManager.cloudModelSynthesis
+
+    val cloudModelIntake: String
+        get() = RemoteConfigManager.cloudModelIntake
 
     private val jsonParser = Json {
         ignoreUnknownKeys = true
@@ -121,6 +128,7 @@ class HybridTriageAI {
     suspend fun pingOnDevice(): Boolean {
         return try {
             val model = buildHybridModel(
+                modelName = cloudModelIntake,
                 inferenceMode = InferenceMode.ONLY_ON_DEVICE,
                 temperatureValue = 0.0f,
                 maxTokens = 5
@@ -135,11 +143,12 @@ class HybridTriageAI {
 
     @OptIn(PublicPreviewAPI::class)
     private fun buildHybridModel(
+        modelName: String = cloudModelIntake,
         inferenceMode: InferenceMode,
         temperatureValue: Float = 0.1f,
         maxTokens: Int = 768
     ) = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-        modelName = CLOUD_MODEL_NAME,
+        modelName = modelName,
         generationConfig = generationConfig {
             temperature = temperatureValue
             maxOutputTokens = maxTokens
@@ -202,7 +211,7 @@ class HybridTriageAI {
 
         var aiResult: Pair<ExtractedTriageFields, InferenceEngineType>? = null
         try {
-            val model = buildHybridModel(inferenceMode = mode, temperatureValue = 0.1f, maxTokens = 512)
+            val model = buildHybridModel(modelName = cloudModelIntake, inferenceMode = mode, temperatureValue = 0.1f, maxTokens = 512)
             val response = model.generateContent(extractionPrompt)
             val rawText = response.text?.trim().orEmpty()
             val jsonPayload = extractJsonObject(rawText)
@@ -349,7 +358,7 @@ class HybridTriageAI {
         val mode = if (isOffline) InferenceMode.ONLY_ON_DEVICE else InferenceMode.PREFER_IN_CLOUD
 
         try {
-            val model = buildHybridModel(inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
+            val model = buildHybridModel(modelName = cloudModelSynthesis, inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
             val response = model.generateContent(prompt)
             val text = response.text?.trim()
             if (!text.isNullOrBlank()) {
@@ -419,6 +428,7 @@ class HybridTriageAI {
 
         try {
             val model = buildHybridModel(
+                modelName = cloudModelIntake,
                 inferenceMode = InferenceMode.ONLY_ON_DEVICE,
                 temperatureValue = 0.0f,
                 maxTokens = 256

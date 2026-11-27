@@ -12,6 +12,7 @@ class FieldPulseApplication : Application() {
         super.onCreate()
         FirebaseApp.initializeApp(this)
         AppCheckInitializer.initialize(this)
+        RemoteConfigManager.initialize()
         OnDeviceStatusTracker.checkStatus()
         if (BuildConfig.DEBUG) {
             com.example.fieldpulse.data.TriageEngine.runSelfChecks()

@@ -138,7 +138,7 @@ fun StatusHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isCloudMode) "AI: Gemini 2.5 Flash (Cloud)" else "AI: Gemini Nano (On-Device AICore)",
+                text = if (isCloudMode) "AI: ${com.example.fieldpulse.RemoteConfigManager.cloudModelIntake} (Cloud)" else "AI: Gemini Nano (On-Device AICore)",
                 color = MedicalNavy,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
