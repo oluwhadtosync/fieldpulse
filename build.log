@@ -26,32 +26,45 @@ Warning: SDK processing. This version only understands SDK XML versions up to 3 
 > Task :app:processDebugManifest UP-TO-DATE
 > Task :app:processDebugManifestForPackage UP-TO-DATE
 > Task :app:processDebugResources UP-TO-DATE
-> Task :app:compileDebugKotlin UP-TO-DATE
 > Task :app:javaPreCompileDebug UP-TO-DATE
-> Task :app:compileDebugJavaWithJavac UP-TO-DATE
 > Task :app:mergeDebugShaders UP-TO-DATE
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:mergeDebugAssets UP-TO-DATE
 > Task :app:compressDebugAssets UP-TO-DATE
 > Task :app:desugarDebugFileDependencies UP-TO-DATE
-> Task :app:dexBuilderDebug UP-TO-DATE
-> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
-> Task :app:processDebugJavaRes UP-TO-DATE
-> Task :app:mergeDebugJavaResource UP-TO-DATE
 > Task :app:checkDebugDuplicateClasses UP-TO-DATE
 > Task :app:mergeExtDexDebug UP-TO-DATE
 > Task :app:mergeLibDexDebug UP-TO-DATE
-> Task :app:mergeProjectDexDebug UP-TO-DATE
 > Task :app:mergeDebugJniLibFolders UP-TO-DATE
 > Task :app:mergeDebugNativeLibs UP-TO-DATE
 > Task :app:stripDebugDebugSymbols UP-TO-DATE
 > Task :app:validateSigningDebug UP-TO-DATE
 > Task :app:writeDebugAppMetadata UP-TO-DATE
 > Task :app:writeDebugSigningConfigVersions UP-TO-DATE
-> Task :app:packageDebug UP-TO-DATE
-> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
-> Task :app:assembleDebug UP-TO-DATE
+> Task :app:compileDebugKotlin
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:8:8 'class DownloadStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:10:8 'class OnDeviceModelStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:51:40 'suspend fun checkStatus(): OnDeviceModelStatus' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:54:21 'class OnDeviceModelStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:55:21 'class OnDeviceModelStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:56:21 'class OnDeviceModelStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:57:21 'class OnDeviceModelStatus : Any' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/OnDeviceStatusTracker.kt:105:36 'fun download(): Flow<DownloadStatus>' is deprecated. Use `GenerativeModel.OnDeviceExtension` from `firebase-ai` instead.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/data/FirebaseSyncManager.kt:103:62 Condition is always 'true'.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/data/FirebaseSyncManager.kt:250:29 Condition is always 'true'.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/data/FirebaseSyncManager.kt:312:29 Condition is always 'true'.
+w: file:///root/android-apps/fieldpulse/android/app/src/main/java/com/example/fieldpulse/ui/screens/EngineConfigScreen.kt:292:36 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
 
-BUILD SUCCESSFUL in 2m 9s
-40 actionable tasks: 40 up-to-date
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug
+
+BUILD SUCCESSFUL in 3m 1s
+40 actionable tasks: 4 executed, 36 up-to-date

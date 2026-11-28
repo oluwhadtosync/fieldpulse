@@ -12,6 +12,7 @@ import com.google.firebase.ai.OnDeviceConfig
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.ThinkingConfig
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -150,12 +151,16 @@ class HybridTriageAI {
         modelName: String = cloudModelIntake,
         inferenceMode: InferenceMode,
         temperatureValue: Float = 0.1f,
-        maxTokens: Int = 768
+        maxTokens: Int = 768,
+        thinkingBudget: Int? = null
     ) = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
         modelName = modelName,
         generationConfig = generationConfig {
             temperature = temperatureValue
             maxOutputTokens = maxTokens
+            if (thinkingBudget != null) {
+                thinkingConfig = ThinkingConfig.Builder().setThinkingBudget(thinkingBudget).build()
+            }
         },
         onDeviceConfig = OnDeviceConfig(
             mode = inferenceMode,
@@ -364,7 +369,13 @@ class HybridTriageAI {
         val mode = if (isOffline) InferenceMode.ONLY_ON_DEVICE else InferenceMode.PREFER_IN_CLOUD
 
         try {
-            val model = buildHybridModel(modelName = cloudModelSynthesis, inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
+            val model = buildHybridModel(
+                modelName = cloudModelSynthesis,
+                inferenceMode = mode,
+                temperatureValue = 0.2f,
+                maxTokens = 900,
+                thinkingBudget = 0
+            )
             val response = withTimeout(if (isOffline) 10_000L else 25_000L) {
                 model.generateContent(prompt)
             }
@@ -383,9 +394,15 @@ class HybridTriageAI {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Deep synthesis primary model ($cloudModelSynthesis) failed (mode=$mode): ${e.message}")
-            if (!isOffline && cloudModelSynthesis != "gemini-3.5-flash") {
+            if (!isOffline && cloudModelSynthesis != cloudModelIntake) {
                 try {
-                    val fallbackModel = buildHybridModel(modelName = "gemini-3.5-flash", inferenceMode = mode, temperatureValue = 0.2f, maxTokens = 900)
+                    val fallbackModel = buildHybridModel(
+                        modelName = cloudModelIntake,
+                        inferenceMode = mode,
+                        temperatureValue = 0.2f,
+                        maxTokens = 900,
+                        thinkingBudget = 0
+                    )
                     val response = withTimeout(15_000L) {
                         fallbackModel.generateContent(prompt)
                     }
@@ -403,7 +420,7 @@ class HybridTriageAI {
                         )
                     }
                 } catch (fallbackEx: Exception) {
-                    Log.w(TAG, "Deep synthesis fallback model (gemini-3.5-flash) failed: ${fallbackEx.message}")
+                    Log.w(TAG, "Deep synthesis fallback model ($cloudModelIntake) failed: ${fallbackEx.message}")
                 }
             }
         }
