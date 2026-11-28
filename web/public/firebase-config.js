@@ -6,7 +6,7 @@ export const firebaseConfig = {
   "projectId": "fieldpulse-093d",
   "storageBucket": "fieldpulse-093d.firebasestorage.app",
   "messagingSenderId": "229889303017",
-  "appId": "1:229889303017:web:7050b38fa93b81d4f0ab78"
+  "appId": "1:229889303017:web:8fb9f3bc36a32655f0ab78"
 };
-export const appCheckSiteKey = "6LeoYDMuAAAAAA1tJbmNTIrkgqtqTpvQaFXrlC4k";
+export const appCheckSiteKey = "6LecSDMuAAAAALc1AAVBS6O3k8OMvbbleRkCK50l";
 export default firebaseConfig;

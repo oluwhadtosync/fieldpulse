@@ -260,7 +260,13 @@ function buildFirebaseAiModels() {
   synthesisHybridModel = getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_IN_CLOUD,
     inCloudParams: {
-      model: cloudModelSynthesis
+      model: cloudModelSynthesis,
+      generationConfig: {
+        maxOutputTokens: 900,
+        thinkingConfig: {
+          thinkingBudget: 0
+        }
+      }
     },
     onDeviceParams: {}
   });
@@ -1284,11 +1290,12 @@ Patient Profile (PII redacted):
 - Frontline Interventions: ${(casualty.actionsApplied || []).join(', ') || 'None recorded'}
 - First Aid Directive: ${casualty.nanoDirective}
 
-Provide a structured clinical trauma synthesis for field medics:
+Provide an actionable, structured clinical trauma synthesis for field paramedics:
 1. Threat Assessment: Acute pathophysiologic dangers and hemorrhage grading.
 2. Resuscitation & Pharmacotherapy: Precise TXA dosage, fluid selection, airway priority.
 3. Evacuation Routing: Priority level (Air Evac vs Ground Ambulance) and receiving trauma center preparation.
-Format cleanly with numbered items 1., 2., 3. and bullet points.`;
+Keep it strictly focused and tailored to this specific patient under 250 words.
+Formatting rule: Do NOT use markdown, asterisks or # (no ** or * or #). Use clean numbered lists 1., 2., 3. and bullet points with • symbol.`;
 
   // If severed grid simulation is active or offline:
   if (isOffline) {
@@ -1350,7 +1357,28 @@ Format cleanly with numbered items 1., 2., 3. and bullet points.`;
       latencyMs: latencyMs
     };
   } catch (err) {
-    console.warn('[Cloud synthesis failed, local fallback]:', err.message);
+    console.warn('[Cloud synthesis failed, trying intake model fallback]:', err.message);
+    try {
+      if (cloudModelSynthesis !== cloudModelIntake && intakeHybridModel) {
+        const fallbackResult = await intakeHybridModel.generateContent(synthesisPrompt);
+        const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
+        state.lastCloudLatencyMs = latencyMs;
+        const source = fallbackResult.response?.inferenceSource || fallbackResult.inferenceSource;
+        const actualEngine = (source === InferenceSource.ON_DEVICE || source === 'on_device')
+          ? 'ON_DEVICE_NANO'
+          : (source === InferenceSource.IN_CLOUD || source === 'in_cloud')
+            ? 'CLOUD_GEMINI'
+            : 'UNKNOWN';
+        const text = fallbackResult.response?.text?.() || fallbackResult.text || 'Trauma directive complete.';
+        return {
+          text: text,
+          engine: actualEngine,
+          latencyMs: latencyMs
+        };
+      }
+    } catch (fallbackErr) {
+      console.warn('[Fallback synthesis failed]:', fallbackErr.message);
+    }
     const latencyMs = Math.max(1, Math.round(performance.now() - startNs));
     return {
       text: `1. Threat Assessment: Protocol directive under severed communication for ${casualty.tagNumber}.\n2. Resuscitation: Manage airway, bilateral IV access, TXA protocol.\n3. Evacuation: Expedited triage bay routing.\n[Fallback Rule-based Protocol]`,

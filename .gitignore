@@ -1,7 +1,11 @@
 # Contest, test, and preview artifacts
 build.log
 plan.json
+**/plan.json
 .selftest/
+**/.selftest/
+web/deploy_payload.json
+deploy_payload.json
 samples/
 attachments/
 .looks/

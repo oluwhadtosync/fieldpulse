@@ -12,7 +12,10 @@
   "web": {
     "config": "web/public/firebase-config.js",
     "format": "esm",
-    "domains": ["fieldpulse-web-948323998513.europe-west1.run.app"],
+    "domains": [
+      "fieldpulse-web-948323998513.europe-west1.run.app",
+      "localhost"
+    ],
     "appCheck": true
   }
 }
