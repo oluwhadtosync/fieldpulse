@@ -65,6 +65,12 @@ fun IntakeDialog(
     var complaintNotes by remember { mutableStateOf("") }
     var sectorInput by remember { mutableStateOf("") }
 
+    // Incident Location & Zone state (Location is compulsory, Zone is optional)
+    var locationInput by remember { mutableStateOf("") }
+    var locationError by remember { mutableStateOf(false) }
+    var selectedZone by remember { mutableStateOf<String?>("Zone A") }
+    var customZoneInput by remember { mutableStateOf("") }
+
     // Under-triage safety & confirmation states
     var missingVitalsDetected by remember { mutableStateOf<List<String>>(emptyList()) }
     var missingBreathing by remember { mutableStateOf(false) }
@@ -321,7 +327,18 @@ fun IntakeDialog(
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFFF8FAFC))
                                     .border(1.dp, MedicalBorder, RoundedCornerShape(8.dp))
-                                    .clickable { textInput = preset }
+                                    .clickable {
+                                        textInput = preset
+                                        if (locationInput.isBlank()) {
+                                            when (preset) {
+                                                presets[0] -> { locationInput = "Pier 4 Lower Deck"; selectedZone = "Zone B" }
+                                                presets[1] -> { locationInput = "North Wall Rubble"; selectedZone = "Zone A" }
+                                                presets[2] -> { locationInput = "Assembly Gate"; selectedZone = "Zone C" }
+                                                presets[3] -> { locationInput = "East Highway Collision"; selectedZone = "Zone A" }
+                                            }
+                                            locationError = false
+                                        }
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                             ) {
                                 Text(
@@ -332,6 +349,22 @@ fun IntakeDialog(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Incident Location (Compulsory) and Zone (Optional) for Tab 0
+                        IncidentLocationZoneSection(
+                            locationInput = locationInput,
+                            onLocationChange = {
+                                locationInput = it
+                                if (it.isNotBlank()) locationError = false
+                            },
+                            locationError = locationError,
+                            selectedZone = selectedZone,
+                            onZoneChange = { selectedZone = it },
+                            customZoneInput = customZoneInput,
+                            onCustomZoneChange = { customZoneInput = it }
+                        )
                     } else {
                         // START Protocol Checklist Tab
                         if (missingVitalsDetected.isNotEmpty() && !vitalsConfirmedByUser) {
@@ -536,23 +569,19 @@ fun IntakeDialog(
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = sectorInput,
-                            onValueChange = { sectorInput = it },
-                            placeholder = {
-                                Text(
-                                    "Incident sector / zone (optional, e.g. Zone A)",
-                                    fontSize = 12.sp,
-                                    color = MedicalTextSecondary
-                                )
+
+                        // Incident Location (Compulsory) and Zone (Optional) for Tab 1
+                        IncidentLocationZoneSection(
+                            locationInput = locationInput,
+                            onLocationChange = {
+                                locationInput = it
+                                if (it.isNotBlank()) locationError = false
                             },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            textStyle = LocalTextStyle.current.copy(
-                                fontSize = 13.sp,
-                                color = MedicalNavy
-                            ),
-                            shape = RoundedCornerShape(10.dp)
+                            locationError = locationError,
+                            selectedZone = selectedZone,
+                            onZoneChange = { selectedZone = it },
+                            customZoneInput = customZoneInput,
+                            onCustomZoneChange = { customZoneInput = it }
                         )
                     }
                 }
@@ -623,9 +652,26 @@ fun IntakeDialog(
 
                         Button(
                             onClick = {
+                                if (locationInput.trim().isBlank()) {
+                                    locationError = true
+                                    Toast.makeText(context, "Incident location is compulsory", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
                                 isCloudProcessing = true
                                 coroutineScope.launch {
                                     try {
+                                        val loc = locationInput.trim()
+                                        val zone = if (selectedZone == "Other" || (selectedZone != null && selectedZone !in listOf("Zone A", "Zone B", "Zone C"))) {
+                                            customZoneInput.trim().ifBlank { selectedZone }
+                                        } else {
+                                            selectedZone?.trim()
+                                        }
+                                        val fullLocationSector = if (!zone.isNullOrBlank()) {
+                                            "$zone - $loc"
+                                        } else {
+                                            loc
+                                        }
+
                                         val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                                         val filedUid = user?.uid ?: "guest_field_unit"
                                         val filedName = if (!user?.displayName.isNullOrBlank()) {
@@ -644,7 +690,7 @@ fun IntakeDialog(
                                                 isOffline = isOffline,
                                                 filedByUid = filedUid,
                                                 filedByName = filedName,
-                                                sectorOverride = sectorInput.trim().takeIf { it.isNotBlank() }
+                                                sectorOverride = fullLocationSector
                                             )
 
                                             if (intakeResult.hasMissingVitals && intakeResult.extractedFields != null) {
@@ -659,9 +705,12 @@ fun IntakeDialog(
                                                 if (fields.chiefComplaint.isNotBlank()) {
                                                     complaintNotes = fields.chiefComplaint
                                                 }
-                                                if (fields.locationSector.isNotBlank()) {
-                                                    sectorInput = fields.locationSector
+                                                if (fields.locationSector.isNotBlank() && locationInput.isBlank()) {
+                                                    locationInput = fields.locationSector
                                                 }
+                                                if (fields.locationSector.contains("Zone A")) selectedZone = "Zone A"
+                                                else if (fields.locationSector.contains("Zone B")) selectedZone = "Zone B"
+                                                else if (fields.locationSector.contains("Zone C")) selectedZone = "Zone C"
 
                                                 missingBreathing = fields.breathing == null
                                                 missingAirway = fields.breathing == false && fields.airwayOpenedBreathing == null
@@ -693,7 +742,7 @@ fun IntakeDialog(
                                             }
                                         } else {
                                             // START Checklist tab:
-                                            val startNs = System.nanoTime()
+                                             val startNs = System.nanoTime()
                                             val rr = if (rrHigh) 34 else 18
                                             val (cat, directive) = TriageEngine.evaluateStartProtocol(
                                                 ambulatory = isAmbulatory,
@@ -706,8 +755,7 @@ fun IntakeDialog(
                                             )
                                             val extractedAge = if (complaintNotes.isNotBlank()) TriageEngine.extractAge(complaintNotes) else "Adult"
                                             val extractedGender = if (complaintNotes.isNotBlank()) TriageEngine.extractGender(complaintNotes) else "Unknown"
-                                            val sector = sectorInput.trim().takeIf { it.isNotBlank() }
-                                                ?: TriageEngine.extractLocationSector(complaintNotes)
+                                            val sector = fullLocationSector
                                             val rawComplaint = complaintNotes.ifEmpty { "START protocol assessment recorded" }
                                             val piiResult = hybridTriageAI.redactPiiOnDevice(rawComplaint)
                                             val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
@@ -862,5 +910,222 @@ private fun NeedsConfirmationBadge() {
             fontWeight = FontWeight.Bold,
             color = Color(0xFF92400E)
         )
+    }
+}
+
+@Composable
+private fun IncidentLocationZoneSection(
+    locationInput: String,
+    onLocationChange: (String) -> Unit,
+    locationError: Boolean,
+    selectedZone: String?,
+    onZoneChange: (String?) -> Unit,
+    customZoneInput: String,
+    onCustomZoneChange: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+        border = CardDefaults.outlinedCardBorder()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            // Header Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("📍", fontSize = 13.sp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "INCIDENT SITE & SECTOR",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MedicalNavy
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (locationError) Color(0xFFFEE2E2) else Color(0xFFE0F2FE))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = if (locationError) "LOCATION REQUIRED" else "LOCATION * • ZONE OPTIONAL",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (locationError) TriageRed else MedicalPrimaryDark
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Compulsory Location Field
+            Text(
+                text = "Incident Location (Compulsory) *",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (locationError) TriageRed else MedicalTextPrimary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            OutlinedTextField(
+                value = locationInput,
+                onValueChange = { onLocationChange(it) },
+                placeholder = {
+                    Text(
+                        text = "e.g. North Bridge Lower Deck, 3rd Floor East",
+                        fontSize = 12.sp,
+                        color = MedicalTextSecondary
+                    )
+                },
+                isError = locationError,
+                supportingText = if (locationError) {
+                    {
+                        Text(
+                            text = "⚠️ Incident location is compulsory to submit triage",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TriageRed
+                        )
+                    }
+                } else null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = LocalTextStyle.current.copy(
+                    fontSize = 13.sp,
+                    color = MedicalNavy
+                ),
+                shape = RoundedCornerShape(10.dp)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Optional Zone Selector
+            Text(
+                text = "Incident Zone (Optional):",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MedicalTextPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
+            val standardZones = listOf("Zone A", "Zone B", "Zone C")
+            val isOther = selectedZone != null && selectedZone !in standardZones
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // "None" option
+                val isNoneSelected = selectedZone == null
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isNoneSelected) MedicalNavy else Color.White)
+                        .border(
+                            1.dp,
+                            if (isNoneSelected) MedicalNavy else MedicalBorder,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onZoneChange(null) }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "None",
+                        fontSize = 11.sp,
+                        fontWeight = if (isNoneSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isNoneSelected) Color.White else MedicalTextPrimary
+                    )
+                }
+
+                // Standard Zones
+                standardZones.forEach { z ->
+                    val isSelected = selectedZone == z
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) MedicalPrimary else Color.White)
+                            .border(
+                                1.dp,
+                                if (isSelected) MedicalPrimary else MedicalBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onZoneChange(if (isSelected) null else z) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = z,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) Color.White else MedicalTextPrimary
+                        )
+                    }
+                }
+
+                // "Other" option
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isOther) MedicalPrimaryDark else Color.White)
+                        .border(
+                            1.dp,
+                            if (isOther) MedicalPrimaryDark else MedicalBorder,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            if (isOther) {
+                                onZoneChange(null)
+                            } else {
+                                onZoneChange(customZoneInput.ifBlank { "Custom" })
+                            }
+                        }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Other",
+                        fontSize = 11.sp,
+                        fontWeight = if (isOther) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isOther) Color.White else MedicalTextPrimary
+                    )
+                }
+            }
+
+            if (isOther) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = customZoneInput,
+                    onValueChange = {
+                        onCustomZoneChange(it)
+                        onZoneChange(it.trim().ifBlank { "Custom" })
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Specify zone/sector name, e.g. Sector 4",
+                            fontSize = 12.sp,
+                            color = MedicalTextSecondary
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = LocalTextStyle.current.copy(
+                        fontSize = 12.5.sp,
+                        color = MedicalNavy
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            }
+        }
     }
 }

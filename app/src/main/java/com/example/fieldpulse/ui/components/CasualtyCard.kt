@@ -91,7 +91,8 @@ fun CasualtyCard(
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = MedicalPrimaryDark,
-            maxLines = 1,
+            lineHeight = 18.sp,
+            maxLines = 3,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
 
