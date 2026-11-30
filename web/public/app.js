@@ -989,7 +989,7 @@ const TriageEngine = {
   },
 
   // Deterministic fallback parser used only when AI models are completely unavailable
-  parseVoiceDictation: function (dictation) {
+  parseVoiceDictation: function (dictation, sectorOverride = null) {
     const lower = dictation.toLowerCase();
     const tagNumber = 'FP-' + Math.random().toString(16).substring(2, 8).toUpperCase();
     const now = new Date();
@@ -1031,11 +1031,13 @@ const TriageEngine = {
     const followsCmds = !isUnconscious && !/confused|disoriented|lethargic|unable to follow/i.test(lower);
 
     // Dynamic sector
-    let sector = "Zone A - Structural Rubble";
-    const zoneMatch = dictation.match(/\b(Zone\s+[A-Z0-9]+(?:\s*[-–]\s*[A-Za-z0-9 ]{2,24})?)/i);
-    const sectorMatch = dictation.match(/\b(Sector\s+[A-Z0-9-]+)/i);
-    if (zoneMatch) sector = zoneMatch[1].trim();
-    else if (sectorMatch) sector = sectorMatch[1].trim();
+    let sector = sectorOverride || "Zone A - Structural Rubble";
+    if (!sectorOverride) {
+      const zoneMatch = dictation.match(/\b(Zone\s+[A-Z0-9]+(?:\s*[-–]\s*[A-Za-z0-9 ]{2,24})?)/i);
+      const sectorMatch = dictation.match(/\b(Sector\s+[A-Z0-9-]+)/i);
+      if (zoneMatch) sector = zoneMatch[1].trim();
+      else if (sectorMatch) sector = sectorMatch[1].trim();
+    }
 
     const evaluation = TriageEngine.evaluateStartProtocol(
       isAmbulatory,
@@ -1081,7 +1083,7 @@ const TriageEngine = {
 };
 
 // --- 7. HYBRID AI INTAKE (ON-DEVICE NANO FIRST + START PROTOCOL) ---
-async function processVoiceIntakeHybrid(dictationText) {
+async function processVoiceIntakeHybrid(dictationText, sectorOverride = null) {
   const isOffline = state.airplaneMode || !state.isNetworkOnline;
   const startNs = performance.now();
 
@@ -1211,7 +1213,7 @@ Responder note: "${cleanInput}"`;
           tagNumber: tagNumber,
           approximateAge: parsed.age || 'Adult',
           gender: parsed.sex || 'Unknown',
-          locationSector: parsed.locationSector || 'Zone A - Structural Rubble',
+          locationSector: sectorOverride || parsed.locationSector || 'Zone A - Structural Rubble',
           mapX: Math.floor(180 + Math.random() * 500),
           mapY: Math.floor(140 + Math.random() * 320),
           category: evaluation.category,
@@ -1251,7 +1253,7 @@ Responder note: "${cleanInput}"`;
   }
 
   // Fallback to rule engine labelled honestly
-  const fallbackCas = TriageEngine.parseVoiceDictation(cleanInput);
+  const fallbackCas = TriageEngine.parseVoiceDictation(cleanInput, sectorOverride);
   fallbackCas.intakeEngine = 'RULE_FALLBACK';
   fallbackCas.intakeLatencyMs = Math.max(1, Math.round(performance.now() - startNs));
   fallbackCas.piiRedacted = piiResult.wasModified;
@@ -2326,13 +2328,98 @@ function setupEventListeners() {
   }
 
   // Preset chips in Intake Modal
-  document.querySelectorAll('.preset-chip').forEach(chip => {
+  let selectedVoiceZone = ''; // default: None
+  let selectedStartZone = ''; // default: None
+
+  document.querySelectorAll('.preset-chip').forEach((chip, idx) => {
     chip.addEventListener('click', () => {
       const text = chip.getAttribute('data-text');
       if (els.findingsTextarea) {
         els.findingsTextarea.value = text;
       }
+      const locInput = els.voiceLocationInput || document.getElementById('voiceLocationInput');
+      if (locInput && !locInput.value.trim()) {
+        const sampleLocs = [
+          { loc: "Pier 4 Lower Deck", zone: "Zone B" },
+          { loc: "North Wall Rubble", zone: "Zone A" },
+          { loc: "Assembly Gate", zone: "Zone C" },
+          { loc: "East Highway Collision", zone: "Zone A" }
+        ];
+        const s = sampleLocs[idx % sampleLocs.length];
+        locInput.value = s.loc;
+        locInput.classList.remove('is-error');
+        const err = document.getElementById('voiceLocationError');
+        if (err) err.style.display = 'none';
+        const badge = document.getElementById('voiceLocationBadge');
+        if (badge) {
+          badge.classList.remove('error');
+          badge.textContent = 'LOCATION * • ZONE OPTIONAL';
+        }
+        // Select corresponding zone chip
+        selectedVoiceZone = s.zone;
+        document.querySelectorAll('.zone-btn[data-modal="voice"]').forEach(b => {
+          b.classList.remove('active', 'active-none');
+          if (b.getAttribute('data-zone') === s.zone) {
+            b.classList.add('active');
+          }
+        });
+        const customInput = document.getElementById('voiceCustomZoneInput');
+        if (customInput) customInput.style.display = 'none';
+      }
     });
+  });
+
+  // Zone Buttons click handler
+  document.querySelectorAll('.zone-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const modal = btn.getAttribute('data-modal');
+      const zone = btn.getAttribute('data-zone');
+      const container = btn.closest('.zone-chips-row');
+      if (!container) return;
+
+      container.querySelectorAll('.zone-btn').forEach(b => {
+        b.classList.remove('active', 'active-none');
+      });
+
+      if (zone === '') {
+        btn.classList.add('active-none');
+      } else {
+        btn.classList.add('active');
+      }
+
+      if (modal === 'voice') {
+        selectedVoiceZone = zone;
+        const customInput = els.voiceCustomZoneInput || document.getElementById('voiceCustomZoneInput');
+        if (customInput) {
+          customInput.style.display = zone === 'other' ? 'block' : 'none';
+          if (zone === 'other') customInput.focus();
+        }
+      } else {
+        selectedStartZone = zone;
+        const customInput = els.startCustomZoneInput || document.getElementById('startCustomZoneInput');
+        if (customInput) {
+          customInput.style.display = zone === 'other' ? 'block' : 'none';
+          if (zone === 'other') customInput.focus();
+        }
+      }
+    });
+  });
+
+  // Input clear-on-type error reset
+  ['voiceLocationInput', 'startLocationInput'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => {
+        el.classList.remove('is-error');
+        const err = document.getElementById(id.replace('Input', 'Error'));
+        if (err) err.style.display = 'none';
+        const badge = document.getElementById(id.replace('Input', 'Badge'));
+        if (badge) {
+          badge.classList.remove('error');
+          badge.textContent = 'LOCATION * • ZONE OPTIONAL';
+        }
+      });
+    }
   });
 
   // Voice speech dictation (Web Speech API with EXTRA_PREFER_OFFLINE style)
@@ -2417,6 +2504,33 @@ function setupEventListeners() {
       els.startNotesInput.value = casualty.chiefComplaint || '';
     }
 
+    // Prefill Incident Location & Zone in START modal from AI extraction or voice input
+    const startLocEl = els.startLocationInput || document.getElementById('startLocationInput');
+    const voiceLocEl = els.voiceLocationInput || document.getElementById('voiceLocationInput');
+    if (startLocEl) {
+      if (voiceLocEl && voiceLocEl.value.trim()) {
+        startLocEl.value = voiceLocEl.value.trim();
+        selectedStartZone = selectedVoiceZone;
+      } else if (casualty.locationSector) {
+        const zoneMatch = casualty.locationSector.match(/^(Zone [A-C]|Sector [A-Z0-9-]+)\s*-\s*(.*)$/i);
+        if (zoneMatch) {
+          selectedStartZone = zoneMatch[1].trim();
+          startLocEl.value = zoneMatch[2].trim();
+        } else {
+          selectedStartZone = '';
+          startLocEl.value = casualty.locationSector;
+        }
+      }
+      startLocEl.classList.remove('is-error');
+      // Update zone chips visually
+      document.querySelectorAll('.zone-btn[data-modal="start"]').forEach(b => {
+        b.classList.remove('active', 'active-none');
+        if (b.getAttribute('data-zone') === selectedStartZone) {
+          b.classList.add(selectedStartZone ? 'active' : 'active-none');
+        }
+      });
+    }
+
     // Display under-triage safety warning banner
     const banner = document.getElementById('startNeedsConfirmationBanner');
     if (banner) banner.style.display = 'block';
@@ -2447,11 +2561,34 @@ function setupEventListeners() {
         return;
       }
 
+      // Validate Compulsory Incident Location
+      const locInput = els.voiceLocationInput || document.getElementById('voiceLocationInput');
+      const locVal = (locInput?.value || '').trim();
+      if (!locVal) {
+        if (locInput) locInput.classList.add('is-error');
+        const err = document.getElementById('voiceLocationError');
+        if (err) err.style.display = 'block';
+        const badge = document.getElementById('voiceLocationBadge');
+        if (badge) {
+          badge.classList.add('error');
+          badge.textContent = 'LOCATION REQUIRED';
+        }
+        locInput?.focus();
+        return;
+      }
+
+      let activeZone = selectedVoiceZone;
+      if (activeZone === 'other') {
+        const customInput = els.voiceCustomZoneInput || document.getElementById('voiceCustomZoneInput');
+        activeZone = (customInput?.value || '').trim();
+      }
+      const fullLocationSector = activeZone ? `${activeZone} - ${locVal}` : locVal;
+
       els.processIntakeBtn.disabled = true;
       if (els.processIntakeText) els.processIntakeText.textContent = 'Processing with Firebase AI Logic...';
 
       try {
-        const result = await processVoiceIntakeHybrid(text);
+        const result = await processVoiceIntakeHybrid(text, fullLocationSector);
         if (result && result.hasMissingVitals) {
           // Under-triage safety: Open START checklist prefilled and require confirmation before saving
           openStartModalWithPrefill(result);
@@ -2460,15 +2597,17 @@ function setupEventListeners() {
           await saveCasualtyToFirestore(result.casualty);
           if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
           if (els.findingsTextarea) els.findingsTextarea.value = '';
+          if (locInput) locInput.value = '';
           openDetailSheet(result.casualty);
         }
       } catch (e) {
         console.warn('[Unhandled intake error, executing fallback]:', e.message);
-        const fallbackCas = TriageEngine.parseVoiceDictation(text);
+        const fallbackCas = TriageEngine.parseVoiceDictation(text, fullLocationSector);
         fallbackCas.intakeEngine = 'RULE_FALLBACK';
         await saveCasualtyToFirestore(fallbackCas);
         if (els.voiceIntakeModal) els.voiceIntakeModal.style.display = 'none';
         if (els.findingsTextarea) els.findingsTextarea.value = '';
+        if (locInput) locInput.value = '';
         openDetailSheet(fallbackCas);
       } finally {
         els.processIntakeBtn.disabled = false;
@@ -2527,6 +2666,29 @@ function setupEventListeners() {
   // Save START Intake button
   if (els.saveStartIntakeBtn) {
     els.saveStartIntakeBtn.addEventListener('click', async () => {
+      // Validate Compulsory Incident Location
+      const locInput = els.startLocationInput || document.getElementById('startLocationInput');
+      const locVal = (locInput?.value || '').trim();
+      if (!locVal) {
+        if (locInput) locInput.classList.add('is-error');
+        const err = document.getElementById('startLocationError');
+        if (err) err.style.display = 'block';
+        const badge = document.getElementById('startLocationBadge');
+        if (badge) {
+          badge.classList.add('error');
+          badge.textContent = 'LOCATION REQUIRED';
+        }
+        locInput?.focus();
+        return;
+      }
+
+      let activeZone = selectedStartZone;
+      if (activeZone === 'other') {
+        const customInput = els.startCustomZoneInput || document.getElementById('startCustomZoneInput');
+        activeZone = (customInput?.value || '').trim();
+      }
+      const fullLocationSector = activeZone ? `${activeZone} - ${locVal}` : locVal;
+
       const amb = els.checkAmbulatory?.checked || false;
       const br = els.checkBreathing?.checked !== false;
       const tach = els.checkTachypnea?.checked || false;
@@ -2552,6 +2714,7 @@ function setupEventListeners() {
       if (pendingCasualtyForConfirmation) {
         cas = {
           ...pendingCasualtyForConfirmation,
+          locationSector: fullLocationSector,
           category: evalRes.category,
           chiefComplaint: pii.sanitizedText,
           respiratoryRate: tach ? 34 : 18,
@@ -2572,7 +2735,7 @@ function setupEventListeners() {
           tagNumber: tagNumber,
           approximateAge: "Adult ~35",
           gender: "Unknown",
-          locationSector: "Zone A - Structural Rubble",
+          locationSector: fullLocationSector,
           mapX: Math.floor(180 + Math.random() * 500),
           mapY: Math.floor(140 + Math.random() * 320),
           category: evalRes.category,
@@ -2599,6 +2762,7 @@ function setupEventListeners() {
       }
 
       await saveCasualtyToFirestore(cas);
+      if (locInput) locInput.value = '';
       const banner = document.getElementById('startNeedsConfirmationBanner');
       if (banner) banner.style.display = 'none';
       ['badgeMissingBreathing', 'badgeMissingRr', 'badgeMissingPulse', 'badgeMissingMental'].forEach(id => {

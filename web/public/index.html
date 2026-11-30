@@ -513,6 +513,27 @@
               </button>
             </div>
 
+            <!-- Incident Location (Compulsory) & Zone (Optional) for Voice Intake -->
+            <div class="incident-site-card mt-3">
+              <div class="site-card-header">
+                <span class="site-card-title">📍 INCIDENT SITE & SECTOR</span>
+                <span class="site-card-badge" id="voiceLocationBadge">LOCATION * • ZONE OPTIONAL</span>
+              </div>
+              <div class="form-label mt-2">Incident Location (Compulsory) <span class="required-asterisk">*</span>:</div>
+              <input type="text" id="voiceLocationInput" class="form-input" placeholder="e.g. North Bridge Lower Deck, 3rd Floor East">
+              <div class="input-error-msg" id="voiceLocationError" style="display: none;">⚠️ Incident location is compulsory to submit triage</div>
+
+              <div class="form-label mt-2">Incident Zone (Optional):</div>
+              <div class="zone-chips-row">
+                <button type="button" class="zone-btn active-none" data-modal="voice" data-zone="">None</button>
+                <button type="button" class="zone-btn" data-modal="voice" data-zone="Zone A">Zone A</button>
+                <button type="button" class="zone-btn" data-modal="voice" data-zone="Zone B">Zone B</button>
+                <button type="button" class="zone-btn" data-modal="voice" data-zone="Zone C">Zone C</button>
+                <button type="button" class="zone-btn" data-modal="voice" data-zone="other">Other</button>
+              </div>
+              <input type="text" id="voiceCustomZoneInput" class="form-input mt-2" placeholder="Specify zone name (e.g. Sector 4)" style="display: none;">
+            </div>
+
             <!-- Auto-Detected Network Routing Status Banner (Parity with Android IntakeDialog.kt) -->
             <div class="routing-banner cloud" id="modalRoutingBanner">
               <span class="badge-dot green" id="routingDot"></span>
@@ -613,8 +634,29 @@
             </div>
           </div>
 
-          <div class="form-label mt-3">Injury Details / Location Notes:</div>
-          <textarea id="startNotesInput" class="findings-textarea" placeholder="e.g. Zone B, vehicle collision, severe chest contusion" rows="2"></textarea>
+          <div class="form-label mt-3">Injury Details / Clinical Notes:</div>
+          <textarea id="startNotesInput" class="findings-textarea" placeholder="e.g. Severe chest contusion, multiple limb lacerations" rows="2"></textarea>
+
+          <!-- Incident Location (Compulsory) & Zone (Optional) for START Checklist -->
+          <div class="incident-site-card mt-3">
+            <div class="site-card-header">
+              <span class="site-card-title">📍 INCIDENT SITE & SECTOR</span>
+              <span class="site-card-badge" id="startLocationBadge">LOCATION * • ZONE OPTIONAL</span>
+            </div>
+            <div class="form-label mt-2">Incident Location (Compulsory) <span class="required-asterisk">*</span>:</div>
+            <input type="text" id="startLocationInput" class="form-input" placeholder="e.g. North Bridge Lower Deck, 3rd Floor East">
+            <div class="input-error-msg" id="startLocationError" style="display: none;">⚠️ Incident location is compulsory to submit triage</div>
+
+            <div class="form-label mt-2">Incident Zone (Optional):</div>
+            <div class="zone-chips-row">
+              <button type="button" class="zone-btn active-none" data-modal="start" data-zone="">None</button>
+              <button type="button" class="zone-btn" data-modal="start" data-zone="Zone A">Zone A</button>
+              <button type="button" class="zone-btn" data-modal="start" data-zone="Zone B">Zone B</button>
+              <button type="button" class="zone-btn" data-modal="start" data-zone="Zone C">Zone C</button>
+              <button type="button" class="zone-btn" data-modal="start" data-zone="other">Other</button>
+            </div>
+            <input type="text" id="startCustomZoneInput" class="form-input mt-2" placeholder="Specify zone name (e.g. Sector 4)" style="display: none;">
+          </div>
 
           <div class="calculated-preview-box mt-3">
             <div class="preview-title">Real-Time START Category:</div>
